@@ -57,6 +57,7 @@ services:
         sync: false
 
   # --- Crawl Worker (background) ---
+  # Also schedules knowledge base recrawls: daily, or RECRAWL_SCHEDULE if set.
   - type: worker
     name: envoy-worker
     runtime: docker
@@ -90,25 +91,6 @@ services:
     schedule: "*/2 * * * *"
     buildCommand: "true"
     startCommand: node scripts/poll-email.mjs
-    envVars:
-      - key: CRON_SECRET
-        fromService:
-          name: envoy
-          type: web
-          envVarKey: CRON_SECRET
-      - key: NEXT_PUBLIC_APP_URL
-        fromService:
-          name: envoy
-          type: web
-          envVarKey: NEXT_PUBLIC_APP_URL
-
-  # --- Knowledge Base Recrawl Cron (every 6 hours) ---
-  - type: cron
-    name: envoy-recrawl
-    runtime: node
-    schedule: "0 */6 * * *"
-    buildCommand: "true"
-    startCommand: node scripts/recrawl.mjs
     envVars:
       - key: CRON_SECRET
         fromService:

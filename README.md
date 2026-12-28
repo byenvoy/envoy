@@ -44,7 +44,7 @@ Open http://localhost:3000 and create an account. The onboarding wizard walks yo
 cp .env.example .env.local
 # Edit .env.local with your API keys and settings
 
-# Start everything (app + Postgres + migrations)
+# Start everything (app + crawl worker + Postgres + migrations)
 docker compose -f docker-compose.prod.yml up -d
 ```
 
@@ -83,12 +83,7 @@ Set up a cron job to poll for new emails. Call the poll endpoint with your `CRON
 
 ### Knowledge Base Recrawl
 
-Optionally re-sync your knowledge base on a schedule:
-
-```bash
-# Every 6 hours
-0 */6 * * * curl -s -H "Authorization: Bearer YOUR_CRON_SECRET" http://localhost:3000/api/knowledge-base/recrawl
-```
+The crawl worker re-syncs your knowledge base daily at 06:00 (container time). Set `RECRAWL_SCHEDULE` to a cron expression to change that. Pages that stay missing (404 or 410) for about a day are removed.
 
 ## Deploy to Render
 
@@ -96,7 +91,7 @@ Click the button below or use the included `render.yaml` Blueprint:
 
 [![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy)
 
-The Blueprint provisions a web service, Postgres database, and cron jobs for email polling and KB recrawl.
+The Blueprint provisions a web service, crawl worker, Postgres database, and a cron job for email polling.
 
 ## Tech Stack
 
