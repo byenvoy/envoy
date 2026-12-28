@@ -11,7 +11,7 @@ const securityHeaders = [
 
 const nextConfig: NextConfig = {
   output: "standalone",
-  serverExternalPackages: ["jsdom", "puppeteer", "imapflow", "mailparser"],
+  serverExternalPackages: ["jsdom", "puppeteer", "undici", "imapflow", "mailparser"],
   skipTrailingSlashRedirect: true,
   async headers() {
     return [

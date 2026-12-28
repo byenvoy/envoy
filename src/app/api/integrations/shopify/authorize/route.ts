@@ -3,6 +3,7 @@ import { createHmac } from "crypto";
 import { withAuth } from "@/lib/db/helpers";
 import {
   SHOPIFY_SCOPES,
+  isValidShopDomain,
   getShopifyAuthUrl,
   getShopifyRedirectUri,
   getShopifyClientCredentials,
@@ -24,7 +25,7 @@ export async function GET(request: NextRequest) {
   const { searchParams } = new URL(request.url);
   const shop = searchParams.get("shop");
 
-  if (!shop || !/^[a-zA-Z0-9][a-zA-Z0-9-]*\.myshopify\.com$/.test(shop)) {
+  if (!isValidShopDomain(shop)) {
     return NextResponse.json(
       { error: "Invalid shop domain. Must be *.myshopify.com" },
       { status: 400 }

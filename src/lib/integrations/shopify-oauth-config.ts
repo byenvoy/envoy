@@ -11,6 +11,14 @@ export const SHOPIFY_SCOPES = [
   "read_discounts",
 ];
 
+/** Only *.myshopify.com, so requests can't be pointed at other hosts. */
+export function isValidShopDomain(shop: unknown): shop is string {
+  return (
+    typeof shop === "string" &&
+    /^[a-zA-Z0-9][a-zA-Z0-9-]*\.myshopify\.com$/.test(shop)
+  );
+}
+
 export function getShopifyAuthUrl(shopDomain: string): string {
   return `https://${shopDomain}/admin/oauth/authorize`;
 }

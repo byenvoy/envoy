@@ -4,6 +4,7 @@ import { integrations } from "@/lib/db/schema";
 import { eq, and } from "drizzle-orm";
 import { withAuth } from "@/lib/db/helpers";
 import { decrypt } from "@/lib/email/encryption";
+import { isValidShopDomain } from "@/lib/integrations/shopify-oauth-config";
 import { captureEvent } from "@/lib/posthog-server";
 
 async function revokeShopifyToken(shopDomain: string, accessToken: string) {
@@ -39,7 +40,9 @@ export async function POST() {
   if (existing) {
     const accessToken = decrypt(existing.accessTokenEncrypted);
     const shopDomain = (existing.config as Record<string, unknown>)?.shop_domain as string;
-    await revokeShopifyToken(shopDomain, accessToken);
+    if (isValidShopDomain(shopDomain)) {
+      await revokeShopifyToken(shopDomain, accessToken);
+    }
   }
 
   await db

@@ -5,6 +5,7 @@ import { integrations } from "@/lib/db/schema";
 import { encrypt } from "@/lib/email/encryption";
 import {
   getShopifyTokenUrl,
+  isValidShopDomain,
   getShopifyClientCredentials,
 } from "@/lib/integrations/shopify-oauth-config";
 
@@ -45,7 +46,7 @@ export async function GET(request: NextRequest) {
   const state = searchParams.get("state");
   const shop = searchParams.get("shop");
 
-  if (!code || !state || !shop) {
+  if (!code || !state || !isValidShopDomain(shop)) {
     return NextResponse.redirect(`${appUrl}/settings?error=missing_params`);
   }
 

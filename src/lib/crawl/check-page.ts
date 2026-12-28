@@ -1,3 +1,5 @@
+import { publicFetch } from "@/lib/net/public-fetch";
+
 const BROWSER_UA =
   "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36";
 
@@ -37,7 +39,7 @@ export async function checkPage({
   const hasConditionalHeaders = !!(etag || lastModified);
 
   try {
-    const response = await fetch(url, {
+    const response = await publicFetch(url, {
       method: "GET",
       headers,
       signal: AbortSignal.timeout(15_000),

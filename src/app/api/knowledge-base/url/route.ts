@@ -5,6 +5,7 @@ import { withAuth } from "@/lib/db/helpers";
 import { extractPages } from "@/lib/crawl/extract";
 import { checkPage } from "@/lib/crawl/check-page";
 import { syncPageChunks } from "@/lib/rag/sync";
+import { assertPublicUrl } from "@/lib/net/public-address";
 import { captureEvent } from "@/lib/posthog-server";
 
 export async function POST(request: NextRequest) {
@@ -20,12 +21,11 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  // Validate URL format
   try {
-    new URL(url);
-  } catch {
+    await assertPublicUrl(url);
+  } catch (err) {
     return NextResponse.json(
-      { error: "Invalid URL format" },
+      { error: err instanceof Error ? err.message : "Invalid URL" },
       { status: 400 }
     );
   }

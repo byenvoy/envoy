@@ -6,6 +6,8 @@
 // Hosted-only: the unblocker no-ops (returns null) when BROWSERBASE_API_KEY is
 // unset, so self-hosted / dev deployments fall back to the other tiers.
 
+import { publicFetch } from "@/lib/net/public-fetch";
+
 const BROWSERBASE_FETCH_ENDPOINT = "https://api.browserbase.com/v1/fetch";
 
 const BROWSER_UA =
@@ -53,14 +55,14 @@ function classifyBlock(res: Response): BlockInfo | null {
  */
 export async function probeBlock(url: string): Promise<BlockInfo | null> {
   try {
-    let res = await fetch(url, {
+    let res = await publicFetch(url, {
       method: "HEAD",
       redirect: "follow",
       signal: AbortSignal.timeout(8000),
       headers: { "User-Agent": BROWSER_UA },
     });
     if (res.status === 405 || res.status === 501) {
-      res = await fetch(url, {
+      res = await publicFetch(url, {
         method: "GET",
         redirect: "follow",
         signal: AbortSignal.timeout(8000),

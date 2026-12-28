@@ -3,6 +3,7 @@ import { integrations } from "@/lib/db/schema";
 import { eq, and } from "drizzle-orm";
 import { decrypt } from "@/lib/email/encryption";
 import { ShopifyClient } from "./shopify-client";
+import { isValidShopDomain } from "./shopify-oauth-config";
 import type { ShopifyConfig } from "@/lib/types/database";
 
 export async function createShopifyClient(
@@ -26,6 +27,10 @@ export async function createShopifyClient(
   if (!integration) return null;
 
   const config = integration.config as ShopifyConfig;
+  if (!isValidShopDomain(config.shop_domain)) {
+    console.error(`Ignoring Shopify integration with invalid domain for org ${orgId}`);
+    return null;
+  }
   const accessToken = decrypt(integration.accessTokenEncrypted);
 
   return new ShopifyClient(config.shop_domain, accessToken);

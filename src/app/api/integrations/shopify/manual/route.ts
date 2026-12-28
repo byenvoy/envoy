@@ -4,6 +4,7 @@ import { integrations } from "@/lib/db/schema";
 import { withAuth } from "@/lib/db/helpers";
 import { encrypt } from "@/lib/email/encryption";
 import { ShopifyClient } from "@/lib/integrations/shopify-client";
+import { isValidShopDomain } from "@/lib/integrations/shopify-oauth-config";
 import { captureEvent } from "@/lib/posthog-server";
 
 export async function POST(request: Request) {
@@ -16,6 +17,13 @@ export async function POST(request: Request) {
   if (!shop_domain || !access_token) {
     return NextResponse.json(
       { error: "shop_domain and access_token are required" },
+      { status: 400 }
+    );
+  }
+
+  if (!isValidShopDomain(shop_domain)) {
+    return NextResponse.json(
+      { error: "Invalid shop domain. Must be *.myshopify.com" },
       { status: 400 }
     );
   }

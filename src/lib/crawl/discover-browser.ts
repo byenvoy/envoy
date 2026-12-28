@@ -1,4 +1,5 @@
-import puppeteer from "puppeteer";
+import type { Page } from "puppeteer";
+import { launchCrawlBrowser } from "./browser";
 import { isSupportRelevant, isStaticAsset, isNegativeFiltered } from "./discover";
 
 const BROWSER_UA =
@@ -14,18 +15,7 @@ export async function discoverWithBrowser(domain: string): Promise<string[]> {
   const baseHost = new URL(baseUrl).hostname;
 
   console.log(`[discover-browser] Starting for ${domain}`);
-  const browser = await puppeteer.launch({
-    headless: "shell",
-    executablePath: process.env.PUPPETEER_EXECUTABLE_PATH || undefined,
-    args: [
-      "--no-sandbox",
-      "--disable-setuid-sandbox",
-      "--disable-gpu",
-      "--disable-dev-shm-usage",
-      "--disable-software-rasterizer",
-      "--disable-blink-features=AutomationControlled",
-    ],
-  });
+  const browser = await launchCrawlBrowser();
 
   try {
     const page = await browser.newPage();
@@ -107,7 +97,7 @@ export async function discoverWithBrowser(domain: string): Promise<string[]> {
 
 /** Fetch a URL as text from within the page context (same-origin, carries cookies) */
 async function inPageFetchText(
-  page: Awaited<ReturnType<Awaited<ReturnType<typeof puppeteer.launch>>["newPage"]>>,
+  page: Page,
   url: string
 ): Promise<string> {
   try {
