@@ -1,6 +1,6 @@
 import { db } from "@/lib/db";
 import { usageLogs } from "@/lib/db/schema";
-import { SUPPORTED_MODELS } from "@/lib/rag/llm";
+import { getModelConfig } from "@/lib/llm/models";
 import type { UsageCallType } from "@/lib/types/database";
 
 export async function logUsage({
@@ -24,7 +24,7 @@ export async function logUsage({
   cacheReadTokens?: number;
   cacheWriteTokens?: number;
 }): Promise<void> {
-  const config = SUPPORTED_MODELS[model];
+  const config = getModelConfig(model);
   const costPer1kInput = config?.costPer1kInput ?? 0;
   const costPer1kOutput = config?.costPer1kOutput ?? 0;
   const billedInputTokens =

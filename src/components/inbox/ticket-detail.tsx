@@ -448,7 +448,7 @@ export function DraftPanel({ conversation, draft, shopifyCustomer, draftUsedCust
               </span>
 
               {citedSources.size > 0 ? (
-                // Anthropic citation mode: pills highlight when hovering cited text
+                // Pills highlight when hovering cited text
                 Array.from(citedSources.entries()).map(([key, source]) => {
                   const Tag = source.sourceUrl ? "a" : "span";
                   const label = source.sourceUrl
@@ -470,7 +470,7 @@ export function DraftPanel({ conversation, draft, shopifyCustomer, draftUsedCust
                   );
                 })
               ) : (
-                // Fallback: deduplicated URL chips (non-Anthropic models)
+                // The draft cites nothing: show every page it was given
                 chunks
                   .filter((chunk, i, arr) => {
                     const url = chunk.source_url ?? "";

@@ -1,7 +1,9 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Image from "next/image";
+
+const BASETEN_KEY = "BASETEN_API_KEY";
 
 interface ModelOption {
   id: string;
@@ -36,15 +38,46 @@ export function ModelSelector({
     }
   );
 
+  // Undefined until loaded, null if Baseten couldn't be reached
+  const [moreModels, setMoreModels] = useState<string[] | null>();
+  const [modelError, setModelError] = useState<string | null>(null);
+  const [pausedTopics, setPausedTopics] = useState(0);
+
+  const hasBasetenKey = availableKeys.has(BASETEN_KEY);
+  useEffect(() => {
+    if (!hasBasetenKey) return;
+    let ignore = false;
+    fetch("/api/settings/model/baseten")
+      .then(async (res) => {
+        const models = res.ok ? ((await res.json()).models as string[]) : null;
+        if (!ignore) setMoreModels(models);
+      })
+      .catch(() => {
+        if (!ignore) setMoreModels(null);
+      });
+    return () => {
+      ignore = true;
+    };
+  }, [hasBasetenKey]);
+
   async function switchModel(modelId: string) {
     setSaving(true);
+    setModelError(null);
+    setPausedTopics(0);
     try {
-      await fetch("/api/settings/model", {
+      const res = await fetch("/api/settings/model", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ model: modelId }),
       });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error);
       setSelected(modelId);
+      setPausedTopics(data.paused_topics ?? 0);
+    } catch (err) {
+      setModelError(
+        (err instanceof Error && err.message) || "Couldn't switch model. Try again."
+      );
     } finally {
       setSaving(false);
     }
@@ -108,6 +141,8 @@ export function ModelSelector({
   }
 
   const activeId = pendingModel ? pendingModel.id : selected;
+  // The current model, when it isn't one of the recommended ones
+  const otherModel = selected && !models.some((m) => m.id === selected) ? selected : "";
 
   return (
     <div>
@@ -166,6 +201,60 @@ export function ModelSelector({
             </button>
           );
         })}
+      </div>
+
+      {hasBasetenKey && (
+        <div className="mt-4">
+          <label
+            htmlFor="baseten-model"
+            className="mb-1 block text-sm font-medium text-text-primary"
+          >
+            More models on Baseten
+          </label>
+          <select
+            id="baseten-model"
+            value={otherModel}
+            onChange={(e) => {
+              setPendingModel(null);
+              void switchModel(e.target.value);
+            }}
+            disabled={saving || savingKey || !moreModels?.length}
+            className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm text-text-primary focus:border-primary focus:outline-none disabled:opacity-50"
+          >
+            <option value="" disabled>
+              {moreModels === undefined
+                ? "Loading models..."
+                : moreModels === null
+                  ? "Couldn't load models from Baseten"
+                  : moreModels.length === 0
+                    ? "No other models"
+                    : "Choose a model"}
+            </option>
+            {otherModel && !moreModels?.includes(otherModel) && (
+              <option value={otherModel}>{otherModel}</option>
+            )}
+            {moreModels?.map((id) => (
+              <option key={id} value={id}>
+                {id}
+              </option>
+            ))}
+          </select>
+          <p className="mt-1 text-xs text-text-secondary">
+            Envoy tests a model from this list before switching to it, which can take a minute.
+          </p>
+        </div>
+      )}
+
+      <div aria-live="polite">
+        {saving && <p className="mt-3 text-xs text-text-secondary">Switching model...</p>}
+        {modelError && <p className="mt-3 text-xs text-error">{modelError}</p>}
+        {pausedTopics > 0 && (
+          <p className="mt-3 text-xs text-text-secondary">
+            {pausedTopics === 1 ? "1 autopilot topic is" : `${pausedTopics} autopilot topics are`}{" "}
+            calibrating again, because results from the old model don&apos;t carry over. Replies
+            will wait for your review.
+          </p>
+        )}
       </div>
 
       <div

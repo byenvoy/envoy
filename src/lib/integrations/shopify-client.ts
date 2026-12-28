@@ -174,13 +174,14 @@ export class ShopifyClient {
     }));
   }
 
-  async getOrderByName(orderName: string): Promise<ShopifyOrder | null> {
+  async getOrderByName(orderName: string, email: string): Promise<ShopifyOrder | null> {
     const data = await this.query<{
       orders: {
         edges: {
           node: {
             id: string;
             name: string;
+            email: string | null;
             createdAt: string;
             displayFinancialStatus: string;
             displayFulfillmentStatus: string;
@@ -205,6 +206,7 @@ export class ShopifyClient {
             node {
               id
               name
+              email
               createdAt
               displayFinancialStatus
               displayFulfillmentStatus
@@ -227,7 +229,8 @@ export class ShopifyClient {
     );
 
     const node = data.orders.edges[0]?.node;
-    if (!node) return null;
+    // Order numbers are easy to guess, so only return the sender's own orders
+    if (!node || node.email?.toLowerCase() !== email.toLowerCase()) return null;
 
     return {
       id: node.id,
@@ -267,7 +270,7 @@ export class ShopifyClient {
         (o) => o.name === orderIdentifier
       );
       if (!alreadyFetched) {
-        specificOrder = await this.getOrderByName(orderIdentifier);
+        specificOrder = await this.getOrderByName(orderIdentifier, email);
       }
     }
 

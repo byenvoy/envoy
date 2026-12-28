@@ -18,7 +18,8 @@ import { ToneSettings } from "@/components/settings/tone-settings";
 import { TeamManagement } from "@/components/settings/team-management";
 import { ApiKeySettings } from "@/components/settings/api-key-settings";
 import { BillingSection } from "@/components/settings/billing-section";
-import { SUPPORTED_MODELS } from "@/lib/rag/llm";
+import { DEFAULT_MODEL } from "@/lib/llm/models";
+import { getModelOptions, PROVIDER_LABELS } from "@/lib/llm/options";
 import { isCloud } from "@/lib/config";
 import { getOrgApiKeyStatus } from "@/lib/api-keys";
 import { canAccessFeature, type Role } from "@/lib/permissions";
@@ -26,25 +27,6 @@ import type { EmailConnection, Integration, Organization, Profile, TeamInvite } 
 
 
 /** Display labels for each provider env key. */
-const PROVIDER_LABELS: Record<string, string> = {
-  ANTHROPIC_API_KEY: "Anthropic",
-  OPENAI_API_KEY: "OpenAI",
-  GOOGLE_AI_KEY: "Google",
-  MISTRAL_API_KEY: "Mistral",
-  BASETEN_API_KEY: "Baseten",
-};
-
-/** Collect unique providers from SUPPORTED_MODELS for the API key UI. */
-function getUniqueProviders() {
-  const seen = new Map<string, string>();
-  for (const config of Object.values(SUPPORTED_MODELS)) {
-    if (config.envKey && !seen.has(config.envKey)) {
-      seen.set(config.envKey, PROVIDER_LABELS[config.envKey] ?? config.envKey);
-    }
-  }
-  return seen;
-}
-
 export default async function SettingsPage() {
   const session = await auth.api.getSession({ headers: await headers() });
   if (!session) redirect("/login");
@@ -137,37 +119,14 @@ export default async function SettingsPage() {
   // Fetch org-level API key status (provider_key -> last 4 chars)
   const orgKeyStatus = await getOrgApiKeyStatus(profile.orgId);
 
-  // Build unique provider list for API key UI
-  const uniqueProviders = getUniqueProviders();
-  const apiKeyProviders = Array.from(uniqueProviders.entries()).map(
-    ([providerKey, label]) => ({
-      providerKey,
-      label,
-      hasOrgKey: orgKeyStatus.has(providerKey),
-      lastFour: orgKeyStatus.get(providerKey) ?? null,
-    })
-  );
-
-  // Build model availability: a model is available only if the org has their own key
-  const keyAvailability = new Set<string>();
-  for (const [providerKey] of uniqueProviders) {
-    if (orgKeyStatus.has(providerKey)) {
-      keyAvailability.add(providerKey);
-    }
-  }
-
-  const models = Object.entries(SUPPORTED_MODELS).map(([id, config]) => ({
-    id,
-    label: config.label,
-    sublabel: config.sublabel,
-    logo: config.logo,
-    darkLogo: config.darkLogo,
-    available: config.envKey ? keyAvailability.has(config.envKey) : false,
-    providerKey: config.envKey ?? "",
-    providerLabel: config.envKey
-      ? (uniqueProviders.get(config.envKey) ?? config.envKey)
-      : "",
+  const apiKeyProviders = Object.entries(PROVIDER_LABELS).map(([providerKey, label]) => ({
+    providerKey,
+    label,
+    hasOrgKey: orgKeyStatus.has(providerKey),
+    lastFour: orgKeyStatus.get(providerKey) ?? null,
   }));
+
+  const models = getModelOptions(orgKeyStatus);
 
   const teamMembersSnake = teamMemberRows.map((m) => ({
     id: m.id,
@@ -250,7 +209,7 @@ export default async function SettingsPage() {
               AI Model
             </h2>
             <ModelSelector
-              currentModel={orgData?.preferred_model ?? "claude-haiku-4-5-20251001"}
+              currentModel={orgData?.preferred_model ?? DEFAULT_MODEL}
               models={models}
             />
           </div>

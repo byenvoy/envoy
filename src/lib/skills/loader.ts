@@ -11,11 +11,8 @@ const CORE_SKILLS_DIR = join(process.cwd(), "src", "skills", "core");
 /**
  * Load all core skills from the filesystem. Each subdirectory under
  * `src/skills/core/` must contain a SKILL.md file.
- *
- * Exported so the eval suite can build a skill set from filesystem core
- * + fixture-supplied org overlays without touching the database.
  */
-export async function loadCoreSkills(): Promise<Skill[]> {
+async function loadCoreSkills(): Promise<Skill[]> {
   const entries = await readdir(CORE_SKILLS_DIR, { withFileTypes: true }).catch(() => []);
   const skills: Skill[] = [];
 
@@ -67,7 +64,9 @@ export async function loadSkills(orgId: string): Promise<Skill[]> {
   return Array.from(byName.values());
 }
 
-/** Find a loaded skill by name. Used by the `read_skill` tool. */
-export function findSkill(skills: Skill[], name: string): Skill | null {
-  return skills.find((s) => s.name === name) ?? null;
+/** The body of a skill the pipeline depends on. */
+export function skillBody(skills: Skill[], name: string): string {
+  const skill = skills.find((s) => s.name === name);
+  if (!skill) throw new Error(`Missing skill: ${name}`);
+  return skill.body;
 }

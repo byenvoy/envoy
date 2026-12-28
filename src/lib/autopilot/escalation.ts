@@ -1,17 +1,24 @@
+import { eq } from "drizzle-orm";
+import { z } from "zod";
 import { db } from "@/lib/db";
 import { conversations, organizations } from "@/lib/db/schema";
-import { eq } from "drizzle-orm";
-import { createLLMProvider } from "@/lib/rag/llm";
-import { logUsage } from "@/lib/usage/log";
-import { isCloud } from "@/lib/config";
+import { createLLM } from "@/lib/llm/client";
+import { DEFAULT_MODEL } from "@/lib/llm/models";
 
-const ESCALATION_MODEL = "claude-haiku-4-5-20251001";
+const EscalationSchema = z.object({ reasoning: z.string(), escalate: z.boolean() });
+
+const SYSTEM = `You read a customer's reply to an automated support email. Decide whether they are dissatisfied, confused, frustrated or want to speak with a person.
+
+Be sensitive to subtle signals of dissatisfaction. When in doubt, escalate.
+
+Reply with a JSON object with these fields:
+- reasoning: one sentence explaining your assessment
+- escalate: true if the customer seems unhappy with the response, confused by it, or wants a person`;
 
 /**
- * Check if a customer reply to an auto-sent message indicates dissatisfaction
- * or a desire to escalate. If so, disable autopilot for the conversation thread.
- *
- * Returns true if the thread was escalated.
+ * Check whether a customer's reply to an auto-sent message calls for a person.
+ * If so, turn autopilot off for the conversation. Also turns it off when the
+ * check fails.
  */
 export async function checkAndEscalateThread({
   conversationId,
@@ -21,66 +28,31 @@ export async function checkAndEscalateThread({
   conversationId: string;
   customerMessage: string;
   orgId: string;
-}): Promise<boolean> {
-  const system = `You are analyzing a customer's reply to an automated support email. Determine if the customer is expressing dissatisfaction, confusion, frustration, or a desire to speak with a human agent.
-
-Output valid JSON with these fields:
-- escalate: boolean — true if the customer seems unhappy with the response, confused by it, or wants to talk to a human
-- reasoning: one sentence explaining your assessment
-
-Be sensitive to subtle signals of dissatisfaction. When in doubt, escalate.
-
-Output ONLY the JSON object, no markdown or extra text.`;
-
-  const user = `Customer reply:
-${customerMessage}
-
-Determine whether this reply indicates dissatisfaction or a desire to speak with a human agent.`;
-
+}): Promise<void> {
   try {
-    let model = ESCALATION_MODEL;
-    if (!isCloud()) {
-      const org = await db
-        .select({ preferredModel: organizations.preferredModel })
-        .from(organizations)
-        .where(eq(organizations.id, orgId))
-        .then((r) => r[0]);
-      if (org?.preferredModel) model = org.preferredModel;
-    }
-    const llm = await createLLMProvider(model, orgId);
-    const response = await llm.generateDraft(system, user);
+    const org = await db
+      .select({ preferredModel: organizations.preferredModel })
+      .from(organizations)
+      .where(eq(organizations.id, orgId))
+      .then((r) => r[0]);
 
-    await logUsage({
-      orgId,
-      callType: "autopilot_escalation",
-      model: response.model,
-      inputTokens: response.inputTokens,
-      outputTokens: response.outputTokens,
-    });
-
-    const cleaned = response.text.replace(/```json?\n?/g, "").replace(/```/g, "").trim();
-    const parsed = JSON.parse(cleaned);
-
-    if (parsed.escalate === true) {
-      await db
-        .update(conversations)
-        .set({ autopilotDisabled: true })
-        .where(eq(conversations.id, conversationId));
-
-      console.log(
-        `Autopilot escalation: disabled for conversation ${conversationId} — ${parsed.reasoning}`
-      );
-      return true;
-    }
-
-    return false;
+    const llm = await createLLM(org?.preferredModel ?? DEFAULT_MODEL, { orgId, conversationId });
+    const { escalate, reasoning } = await llm.json(
+      {
+        callType: "autopilot_escalation",
+        system: SYSTEM,
+        user: `<customer_reply>\n${customerMessage}\n</customer_reply>`,
+      },
+      EscalationSchema
+    );
+    if (!escalate) return;
+    console.log(`Autopilot turned off for conversation ${conversationId}: ${reasoning}`);
   } catch (error) {
-    console.error("Escalation check failed:", error);
-    // On failure, be safe and escalate
-    await db
-      .update(conversations)
-      .set({ autopilotDisabled: true })
-      .where(eq(conversations.id, conversationId));
-    return true;
+    console.error("Escalation check failed, turning autopilot off for the thread:", error);
   }
+
+  await db
+    .update(conversations)
+    .set({ autopilotDisabled: true })
+    .where(eq(conversations.id, conversationId));
 }

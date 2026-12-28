@@ -4,7 +4,6 @@ import { db } from "@/lib/db";
 import { organizations } from "@/lib/db/schema";
 import { eq } from "drizzle-orm";
 import { requireOwner } from "@/lib/permissions";
-import { syncVoiceSkill } from "@/lib/skills/renderers/voice";
 import { captureEvent } from "@/lib/posthog-server";
 
 const VALID_TONES = ["professional", "casual", "technical", "friendly"];
@@ -34,9 +33,6 @@ export async function POST(request: NextRequest) {
       .update(organizations)
       .set(update)
       .where(eq(organizations.id, orgId));
-
-    // Re-render the voice skill so the agent pipeline reflects the new settings
-    await syncVoiceSkill(orgId, auth.context.userId);
 
     captureEvent(auth.context.userId, orgId, "tone_configured", { tone: tone ?? undefined });
   } catch (error) {

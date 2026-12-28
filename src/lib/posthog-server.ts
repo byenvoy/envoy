@@ -2,6 +2,11 @@ import { PostHog } from "posthog-node";
 
 let posthogClient: PostHog | null = null;
 
+/** Analytics are optional: self-hosted installs may not set a token. */
+export function isPostHogEnabled(): boolean {
+  return !!process.env.NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN;
+}
+
 export function getPostHogClient() {
   if (!posthogClient) {
     posthogClient = new PostHog(
@@ -22,6 +27,7 @@ export function captureEvent(
   event: string,
   properties?: Record<string, unknown>,
 ) {
+  if (!isPostHogEnabled()) return;
   getPostHogClient().capture({
     distinctId: userId,
     event,

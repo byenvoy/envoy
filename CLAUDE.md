@@ -14,7 +14,6 @@ Envoy is a self-hosted AI customer support platform with a human-in-the-loop RAG
 - `npm run lint` — Run ESLint
 - `npm start` — Start production server
 - `npm test` — Run unit tests (needs a local Chrome; set `PUPPETEER_EXECUTABLE_PATH` if Puppeteer's own is missing)
-- `npm run eval` — Run LLM regression suites (see `evals/README.md`); accepts `agent`, `draft`, `validator`, or `all`
 - `docker compose up db -d` — Start local Postgres (required for dev)
 - `docker compose down` — Stop local Postgres (data persists)
 - `npx drizzle-kit push` — Push schema changes to database (dev)
@@ -29,7 +28,7 @@ Envoy is a self-hosted AI customer support platform with a human-in-the-loop RAG
 - **Database:** Postgres + pgvector for embeddings, Drizzle ORM
 - **Auth:** Better Auth (email/password, sessions stored in Postgres)
 - **Embeddings:** OpenAI text-embedding-3-small (1536 dimensions)
-- **LLM:** Anthropic Claude Haiku (default), abstracted behind provider interface
+- **LLM:** Each organization picks a model and brings its own key: Anthropic (Claude Haiku is the default), OpenAI, Google, Mistral or Baseten. All calls go through `src/lib/llm/client.ts`
 - **Email:** Gmail via REST API (OAuth, `gmail.modify` scope); IMAP/SMTP transport preserved for Microsoft (currently dormant)
 - **Web scraping:** Puppeteer + JSDOM + Turndown, run locally; Browserbase is an optional fallback for bot-protected sites
 - **Analytics:** PostHog (server in `src/lib/posthog-server.ts`, browser SDK via `posthog-js`). Group analytics enabled — events are associated with the `organization` group type. Use `captureEvent(userId, orgId, event, properties?)` from `src/lib/posthog-server.ts` for all server-side event capture — it automatically adds `distinctId`, `groups`, and `org_id`.
@@ -47,7 +46,7 @@ Envoy is a self-hosted AI customer support platform with a human-in-the-loop RAG
 - `src/` directory with Next.js App Router (`src/app/`)
 - Path alias: `@/*` maps to `./src/*`
 - No Vercel-specific features (Edge Middleware, Vercel KV, Vercel Blob) — must stay portable for self-hosted deployment
-- RAG pipeline is custom (no LangChain/LlamaIndex): chunk text → embed via OpenAI → query pgvector → construct prompt → call LLM
+- RAG pipeline is custom (no LangChain/LlamaIndex): chunk text → embed via OpenAI → query pgvector → construct prompt → call LLM (see Draft pipeline below)
 - Same codebase runs both hosted and self-hosted (Docker Compose) — no abstraction layers or conditional logic between deployment modes
 - Environment variable-driven configuration; feature flags only for hosted-only features (billing, usage limits)
 
@@ -71,27 +70,23 @@ Envoy is a self-hosted AI customer support platform with a human-in-the-loop RAG
 - After-signup hook in `src/lib/auth.ts` creates organization + profile automatically
 - Email verification and password reset: sent via Cloudflare Email Sending (`src/lib/email/send-transactional.ts`, used by `src/lib/auth.ts`)
 
-### Draft generation: agent vs classic pipeline
+### Draft pipeline
 
-Two pipelines coexist. `src/lib/email/generate-draft.ts` is the entry point and routes by the org's preferred LLM provider:
+One pipeline for every provider. Code decides the order of steps; the model only answers questions and writes. `generateDraftForConversation` (`src/lib/email/generate-draft.ts`) loads the ticket, runs the pipeline, saves the result and auto-sends if allowed. The steps are in `src/lib/pipeline/`:
 
-- **Agent pipeline** (`src/lib/agent/`) — Anthropic-provider orgs. Two phases: a triage agent loop (`loop.ts`) using Claude tool-use over a skill-driven prompt, then draft generation (`draft.ts`) with native citations. Orchestrated by `runAgentPipeline` in `pipeline.ts`, which accepts overrides (`skills`, `activeTopics`, `apiKey`) so evals can bypass the DB.
-- **Classic pipeline** (`src/lib/email/generate-draft-classic.ts`) — non-Anthropic providers. Single-shot prompt in `src/lib/rag/prompt.ts` plus the four validator gates in `src/lib/autopilot/prompts.ts`.
+1. **Gather** (`index.ts`): skills, voice, active autopilot topics and the sender's Shopify data.
+2. **Triage** (`triage.ts`): one LLM call returns category, escalation, topic match, knowledge base searches and notes for the drafter. An escalated ticket stops here with no draft.
+3. **Draft** (`draft.ts`): writes the reply from numbered sources, citing them as `[1]`. `sources.ts` removes the markers and records the citations, so stored and sent text never contains them.
+4. **Check** (`check.ts`): judges the finished draft against the sources. Only runs when the ticket matches a topic, and any error counts as a failure.
+5. **Route** (`route.ts`): plain code picks auto-send, shadow or a person. Regenerated and retried drafts are never auto-sent.
 
-Both write to the same `drafts` and `autopilot_evaluations` shape — downstream UI / auto-send / analytics don't branch on which pipeline ran.
+The `gate1`–`gate4` columns on `autopilot_evaluations` record topic match, enough information, escalation and draft check.
 
-### Skills system
+**LLM calls** (`src/lib/llm/`): use `createLLM()` and its `text()` or `json()`. It uses the organization's key, logs usage, validates JSON and tries once more after an unusable answer (`UnusableResponseError`). Prompts must describe the JSON format in words too, because some models ignore schemas. Recommended models are in `models.ts`; any other Baseten model can be chosen in settings and is tested first. Changing model moves auto topics back to shadow, because confidence scores differ between models.
 
-Skills are the prompt-fragment unit shared across the agent pipeline.
+### Skills
 
-- **Core skills** live as `SKILL.md` files in `src/skills/core/<name>/` (e.g. `triage`, `draft-reply`, `escalation`, `retrieve`, `shopify`, `autopilot-verdict`). Each has frontmatter (`name`, `description`) and a markdown body.
-- **Org overlays** live in the `org_skills` table — same shape, per-tenant overrides. Loaded together with core skills via `loadSkills(orgId)` in `src/lib/skills/loader.ts`, merging by name (org wins).
-- **Rendered skills** (`voice`, `autopilot`) are derived from org state. The renderers in `src/lib/skills/renderers/` rebuild and upsert these whenever the source changes — voice on tone/instructions/greeting/signoff save, autopilot on topic create/update/delete. After raw-SQL edits to topics, run `scripts/resync-autopilot-skill.ts` to rebuild.
-- **Parser / upsert** helpers are in `src/lib/skills/{parser,upsert}.ts`. Use `loadSkills()` rather than reading files directly.
-
-### Evals
-
-`evals/` holds the LLM regression harness — see `evals/README.md`. Three suites: `agent` (agent pipeline, deterministic scoring), `draft` (classic prompt, LLM-judge), `validator` (classic gates, exact-match). Run before merging skill or prompt changes. Requires `ANTHROPIC_API_KEY` in `.env.local`; no DB needed (agent suite uses pipeline overrides).
+Skills are prompt text in `src/skills/core/<name>/SKILL.md` (`triage`, `escalation`, `draft-reply`, `shopify`), added to prompts by code. A row in `org_skills` with the same name replaces the core version for that organization. Load them with `loadSkills()`. Tone, greeting, sign-off and custom instructions are rendered from the organization's settings on each run (`src/lib/skills/voice.ts`).
 
 ### Helpers
 

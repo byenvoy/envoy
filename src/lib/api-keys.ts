@@ -40,13 +40,6 @@ export async function getOrgApiKey(
 }
 
 /**
- * Check if a server-level env var exists for a provider key.
- */
-export function hasEnvKey(providerKey: string): boolean {
-  return !!process.env[providerKey];
-}
-
-/**
  * Get all org-level API keys (provider_key only, no secrets) for an org.
  */
 export async function getOrgApiKeyStatus(

@@ -60,13 +60,14 @@ docker compose -f docker-compose.prod.yml up -d
 | `CRON_SECRET` | Bearer token for cron job authentication |
 | `OPENAI_API_KEY` | Required for embeddings (text-embedding-3-small) |
 
+### AI Models
+
+Choose a model and add its API key in the app, under Settings. Envoy works with Anthropic, OpenAI, Google, Mistral and Baseten. The `OPENAI_API_KEY` above is only used for knowledge base search.
+
 ### Optional Environment Variables
 
 | Variable | Description |
 |----------|-------------|
-| `ANTHROPIC_API_KEY` | For Claude models |
-| `GOOGLE_AI_KEY` | For Gemini models |
-| `MISTRAL_API_KEY` | For Mistral models |
 | `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | Gmail OAuth |
 | `MICROSOFT_CLIENT_ID` / `MICROSOFT_CLIENT_SECRET` | Outlook OAuth |
 | `SHOPIFY_CLIENT_ID` / `SHOPIFY_CLIENT_SECRET` | Shopify integration |
@@ -99,7 +100,7 @@ The Blueprint provisions a web service, crawl worker, Postgres database, and a c
 - **Database:** Postgres + pgvector, Drizzle ORM
 - **Auth:** Better Auth
 - **Embeddings:** OpenAI text-embedding-3-small
-- **LLM:** Provider-agnostic (Anthropic, OpenAI, Google, Mistral)
+- **LLM:** Provider-agnostic (Anthropic, OpenAI, Google, Mistral, Baseten)
 - **Email:** Gmail REST API via OAuth (`gmail.modify` scope); IMAP/SMTP transport preserved for Microsoft (currently dormant)
 
 ## License
