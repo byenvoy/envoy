@@ -32,6 +32,9 @@ export const knowledgeBasePages = pgTable(
     source: text("source").notNull().default("crawled"),
     etag: text("etag"),
     lastModifiedHeader: text("last_modified_header"),
+    // When a recrawl first got a 404/410 for this page. Cleared once the page
+    // responds again; the page is retired if it stays missing.
+    missingSince: timestamp("missing_since", { withTimezone: true }),
     lastCrawledAt: timestamp("last_crawled_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),

@@ -2,6 +2,7 @@ import type Anthropic from "@anthropic-ai/sdk";
 import type { PostHogAnthropic } from "@posthog/ai/anthropic";
 import { AGENT_TOOLS, executeTool } from "./tools";
 import type { Skill } from "@/lib/skills/types";
+import { countTokens } from "./usage";
 import type { AgentContext } from "./types";
 import type { AutopilotTopicRow } from "@/lib/autopilot/types";
 
@@ -34,7 +35,8 @@ interface AgentLoopArgs {
  * Run the analysis phase of the agent pipeline. Mutates `ctx`:
  * - retrievedChunks accumulates as the agent searches the KB
  * - customerContext is populated if the agent looks up Shopify
- * - analysis is set when the agent calls submit_analysis (loop exit)
+ * - analysis is always set on return: by submit_analysis, or as an escalation
+ *   if the agent never gives a verdict
  *
  * Uses prompt caching: the system prompt (skills list + tool definitions
  * are stable per org for many requests) is marked ephemeral so Anthropic
@@ -50,7 +52,7 @@ export async function runAgentLoop(args: AgentLoopArgs): Promise<void> {
     { role: "user", content: initialUserMessage },
   ];
 
-  for (let iteration = 0; iteration < MAX_ITERATIONS; iteration++) {
+  const send = async (toolChoice?: Anthropic.Messages.ToolChoice) => {
     // Cast needed: @posthog/ai bundles an older @anthropic-ai/sdk with slightly
     // different type definitions. The runtime types are compatible.
     const response = await (client.messages.create as Function)({
@@ -64,6 +66,7 @@ export async function runAgentLoop(args: AgentLoopArgs): Promise<void> {
         },
       ],
       tools: AGENT_TOOLS,
+      ...(toolChoice ? { tool_choice: toolChoice } : {}),
       messages,
       posthogDistinctId,
       posthogGroups: { organization: ctx.orgId },
@@ -71,8 +74,16 @@ export async function runAgentLoop(args: AgentLoopArgs): Promise<void> {
       posthogTraceId: ctx.conversationId,
     }) as Anthropic.Messages.Message;
 
-    ctx.usage.inputTokens += response.usage.input_tokens;
-    ctx.usage.outputTokens += response.usage.output_tokens;
+    const usage = countTokens(response.usage);
+    ctx.usage.inputTokens += usage.inputTokens;
+    ctx.usage.outputTokens += usage.outputTokens;
+    ctx.usage.cacheReadTokens += usage.cacheReadTokens;
+    ctx.usage.cacheWriteTokens += usage.cacheWriteTokens;
+    return response;
+  };
+
+  for (let iteration = 0; iteration < MAX_ITERATIONS; iteration++) {
+    const response = await send();
 
     messages.push({ role: "assistant", content: response.content });
 
@@ -124,8 +135,35 @@ export async function runAgentLoop(args: AgentLoopArgs): Promise<void> {
     messages.push({ role: "user", content: toolResults });
 
     // Short-circuit: once submit_analysis is called we have everything we need
-    if (ctx.analysis !== null) break;
+    if (ctx.analysis !== null) return;
   }
+
+  // The loop ended without a verdict. Ask once more, allowing only that tool.
+  // Drop an unfinished reply first: the request must end with a user turn, and
+  // a cut-off tool call without a result would be rejected.
+  if (messages[messages.length - 1].role === "assistant") messages.pop();
+  const last = await send({ type: "tool", name: "submit_analysis" });
+  const verdict = last.content.find(
+    (b): b is Anthropic.Messages.ToolUseBlock =>
+      b.type === "tool_use" && b.name === "submit_analysis"
+  );
+  if (verdict && last.stop_reason !== "max_tokens") {
+    await executeTool(verdict.name, verdict.input as Record<string, unknown>, ctx, skills);
+    return;
+  }
+
+  // Still nothing: hand it to a person, with a reason they can see. Retrying
+  // would repeat the whole paid loop on every poll.
+  console.warn(`Agent gave no verdict for conversation ${ctx.conversationId}; escalating`);
+  ctx.analysis = {
+    category: "other",
+    autopilotTopicId: null,
+    autopilotConfidence: null,
+    autopilotReasoning: null,
+    escalationFlag: true,
+    escalationReason: "The AI could not finish analyzing this ticket.",
+    draftInstructions: "",
+  };
 }
 
 function buildSystemPrompt(companyName: string, skills: Skill[]): string {

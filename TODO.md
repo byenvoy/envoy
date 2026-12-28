@@ -1,21 +1,19 @@
 # TODO
 
-Findings and planned work from the December 2026 architecture review. Everything here comes from reading the code; none of the bugs have been reproduced in a running environment yet. Line numbers will drift.
+Findings and planned work from the December 2026 architecture review. The fixes in section 1 are done; the rest is planned work.
 
-## 1. Fix now
+## 1. Bug and security fixes: done
 
-These stand on their own and are worth doing whether or not the rearchitecture goes ahead.
-
-- [x] **Check drafts before auto-send in the agent pipeline.** Retrieval and draft checks now run in `src/lib/autopilot/agent-gates.ts`, and the daily send limit applies again.
-  - Note: agent-pipeline evaluations from before this change recorded gates 2 and 4 as passed without checking, so older pass rates on the metrics page aren't meaningful.
-- [x] **Never auto-send regenerated or retried drafts.** Both always wait for human review, in both pipelines.
-- [ ] **Don't lose a page's chunks when embedding fails.** `syncPageChunks` (`src/lib/rag/sync.ts`) deletes the old chunks before creating new embeddings. In a recrawl or resync the page's new hash is already saved, so later recrawls see it as unchanged and skip it.
-  - Done when: embeddings are created first, then chunks and page hash are swapped in one transaction.
-- [ ] **Retire pages removed from the customer's site.** A 404 on recrawl is logged as an error and the old content stays searchable. Nothing sets `is_active` to false, and `matchChunks` doesn't filter on it.
-  - Done when: repeated 404/410 responses deactivate the page, search ignores inactive pages, and temporary errors or bot blocks don't trigger it.
-- [ ] **Run the crawl worker in self-hosted deployments.** `docker-compose.prod.yml` has no worker service, so crawl jobs are never processed.
-- [ ] **Make the daily recrawl take effect on Render.** The worker's schedule is daily, but the `envoy-recrawl` cron in `render.yaml` still queues recrawls every 6 hours. Keep one scheduler. The README's cron example also says 6 hours.
-- [ ] **Handle triage that ends without a verdict.** If the agent loop stops without calling `submit_analysis`, the ticket is marked `escalated`, no evaluation row is written and it is never retried. Treat it as `failed`.
+- [x] Restrict crawler and Shopify requests to public hosts.
+- [x] Check drafts before auto-send in the agent pipeline, and enforce the daily send limit. Evaluations from before this recorded gates 2 and 4 as passed without checking, so older pass rates on the metrics page aren't meaningful.
+- [x] Never auto-send regenerated or retried drafts.
+- [x] Check page ownership on the knowledge base edit page.
+- [x] Save a page and its chunks together, and repair pages already left without chunks.
+- [x] Retire pages that stay 404/410 for about a day.
+- [x] Run the crawl worker and working migrations in `docker-compose.prod.yml`.
+- [x] Use one recrawl scheduler, daily, in the worker.
+- [x] Ask again, then escalate with a reason, when triage ends without a verdict.
+- [x] Correct Haiku and Opus prices, and count cached tokens in usage logs.
 
 ## 2. Evals
 
@@ -28,8 +26,6 @@ Needed before changing models, prompts or pipelines.
 ## 3. Models and cost tracking
 
 - [ ] Move the default from Haiku 4.5 to Haiku 5.5. It thinks by default, so raise the 1,024-token draft limit and set effort explicitly. Read response blocks by type: `src/lib/rag/llm.ts` reads `content[0]` as text.
-- [ ] Update the prices in `SUPPORTED_MODELS`; the Haiku and Opus figures are out of date.
-- [ ] Count cached tokens in usage logs. The agent loop records only `input_tokens`.
 - [ ] Confirm prompt caching works by logging `cache_read_input_tokens`. The system prompt and tools are probably below Haiku 4.5's 4,096-token minimum (Haiku 5.5's is 512).
 
 ## 4. Move email processing into a worker
@@ -60,11 +56,6 @@ gather (code) → decide (one call) → draft (org's model) → verify → route
 - [ ] Add keyword search alongside vector search, for product names and codes.
 - [ ] Include the page title and section heading in each embedded chunk.
 - [ ] Test search quality with many orgs in one index. Filtering by org after an approximate vector search can return too few results.
-
-## 7. Docs
-
-- [ ] `CLAUDE.md` says scraping uses Mozilla Readability; the code uses JSDOM and Turndown. Remove the unused dependency too.
-- [ ] `CLAUDE.md` refers to `PRODUCT_PLAN.md`, which isn't in the repo.
 
 ## Open questions
 

@@ -6,6 +6,14 @@ export interface RetrievedChunk extends MatchedChunk {
   source_url?: string;
 }
 
+/** Token counts. `inputTokens` includes the cached ones, which cost less. */
+export interface AgentUsage {
+  inputTokens: number;
+  outputTokens: number;
+  cacheReadTokens: number;
+  cacheWriteTokens: number;
+}
+
 /**
  * Per-request context passed to every tool call. Never derived from
  * model input — multi-tenancy and identity are enforced here.
@@ -22,7 +30,7 @@ export interface AgentContext {
   /** Set when submit_analysis is called; signals loop termination. */
   analysis: AgentAnalysis | null;
   /** Telemetry aggregation across the loop. */
-  usage: { inputTokens: number; outputTokens: number };
+  usage: AgentUsage;
 }
 
 /**

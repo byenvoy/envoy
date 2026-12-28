@@ -77,8 +77,8 @@ export const SUPPORTED_MODELS: Record<string, ModelConfig> = {
     logo: "/logos/anthropic.svg",
     darkLogo: "/logos/Anthropic symbol - Ivory.svg",
     envKey: "ANTHROPIC_API_KEY",
-    costPer1kInput: 0.0008,
-    costPer1kOutput: 0.004,
+    costPer1kInput: 0.001,
+    costPer1kOutput: 0.005,
   },
   "claude-sonnet-4-6": {
     provider: "anthropic",
@@ -95,8 +95,8 @@ export const SUPPORTED_MODELS: Record<string, ModelConfig> = {
     logo: "/logos/anthropic.svg",
     darkLogo: "/logos/Anthropic symbol - Ivory.svg",
     envKey: "ANTHROPIC_API_KEY",
-    costPer1kInput: 0.015,
-    costPer1kOutput: 0.075,
+    costPer1kInput: 0.005,
+    costPer1kOutput: 0.025,
   },
   "gpt-4o": {
     provider: "openai",

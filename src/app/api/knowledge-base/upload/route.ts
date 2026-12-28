@@ -3,7 +3,7 @@ import { db } from "@/lib/db";
 import { knowledgeBasePages } from "@/lib/db/schema";
 import { withAuth } from "@/lib/db/helpers";
 import { parseFile } from "@/lib/parse/file";
-import { syncPageChunks } from "@/lib/rag/sync";
+import { savePageWithChunks } from "@/lib/rag/sync";
 import { computeHash } from "@/lib/crawl/hash";
 import { captureEvent } from "@/lib/posthog-server";
 import type { KnowledgeBasePage } from "@/lib/types/database";
@@ -44,7 +44,7 @@ export async function POST(request: NextRequest) {
   const contentHash = computeHash(parsed.content);
 
   try {
-    const page = await db
+    const page = await savePageWithChunks(parsed.content, (tx) => tx
       .insert(knowledgeBasePages)
       .values({
         orgId,
@@ -56,9 +56,7 @@ export async function POST(request: NextRequest) {
         isActive: true,
       })
       .returning()
-      .then((r) => r[0]);
-
-    await syncPageChunks(page);
+      .then((r) => r[0]));
 
     captureEvent(auth.context.userId, orgId, "knowledge_base_item_added", { source: "upload" });
 

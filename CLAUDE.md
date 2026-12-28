@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-Envoy is a self-hosted AI customer support platform with a human-in-the-loop RAG pipeline. It crawls a user's knowledge base, generates embeddings, and uses retrieval-augmented generation to draft replies to incoming customer emails. Support agents review, edit, and approve drafts before they're sent. See PRODUCT_PLAN.md for the full product plan.
+Envoy is a self-hosted AI customer support platform with a human-in-the-loop RAG pipeline. It crawls a user's knowledge base, generates embeddings, and uses retrieval-augmented generation to draft replies to incoming customer emails. Support agents review, edit, and approve drafts before they're sent.
 
 ## Commands
 
@@ -31,7 +31,7 @@ Envoy is a self-hosted AI customer support platform with a human-in-the-loop RAG
 - **Embeddings:** OpenAI text-embedding-3-small (1536 dimensions)
 - **LLM:** Anthropic Claude Haiku (default), abstracted behind provider interface
 - **Email:** Gmail via REST API (OAuth, `gmail.modify` scope); IMAP/SMTP transport preserved for Microsoft (currently dormant)
-- **Web scraping:** Mozilla Readability + Turndown (local, no external APIs)
+- **Web scraping:** Puppeteer + JSDOM + Turndown, run locally; Browserbase is an optional fallback for bot-protected sites
 - **Analytics:** PostHog (server in `src/lib/posthog-server.ts`, browser SDK via `posthog-js`). Group analytics enabled — events are associated with the `organization` group type. Use `captureEvent(userId, orgId, event, properties?)` from `src/lib/posthog-server.ts` for all server-side event capture — it automatically adds `distinctId`, `groups`, and `org_id`.
 
 ## Conventions

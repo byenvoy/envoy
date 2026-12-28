@@ -2,8 +2,8 @@ import { headers } from "next/headers";
 import { redirect, notFound } from "next/navigation";
 import { auth } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { knowledgeBasePages } from "@/lib/db/schema";
-import { eq } from "drizzle-orm";
+import { knowledgeBasePages, profiles } from "@/lib/db/schema";
+import { and, eq } from "drizzle-orm";
 import { EditPageForm } from "./edit-page-form";
 
 export default async function EditKnowledgeBasePage({
@@ -22,7 +22,8 @@ export default async function EditKnowledgeBasePage({
       markdownContent: knowledgeBasePages.markdownContent,
     })
     .from(knowledgeBasePages)
-    .where(eq(knowledgeBasePages.id, id))
+    .innerJoin(profiles, eq(profiles.orgId, knowledgeBasePages.orgId))
+    .where(and(eq(knowledgeBasePages.id, id), eq(profiles.id, session.user.id)))
     .then((r) => r[0]);
 
   if (!page) notFound();

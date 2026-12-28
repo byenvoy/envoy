@@ -4,7 +4,7 @@ import { knowledgeBasePages } from "@/lib/db/schema";
 import { withAuth } from "@/lib/db/helpers";
 import { extractPages } from "@/lib/crawl/extract";
 import { checkPage } from "@/lib/crawl/check-page";
-import { syncPageChunks } from "@/lib/rag/sync";
+import { savePageWithChunks } from "@/lib/rag/sync";
 import { assertPublicUrl } from "@/lib/net/public-address";
 import { captureEvent } from "@/lib/posthog-server";
 
@@ -43,7 +43,7 @@ export async function POST(request: NextRequest) {
     // Capture ETag/Last-Modified headers for future recrawl optimization
     const headers = await checkPage({ url: extracted.url });
 
-    const page = await db
+    const page = await savePageWithChunks(extracted.markdown, (tx) => tx
       .insert(knowledgeBasePages)
       .values({
         orgId,
@@ -67,13 +67,12 @@ export async function POST(request: NextRequest) {
           lastModifiedHeader: headers.lastModified,
           lastCrawledAt: new Date(),
           isActive: true,
+          missingSince: null,
           updatedAt: new Date(),
         },
       })
       .returning()
-      .then((r) => r[0]);
-
-    await syncPageChunks(page);
+      .then((r) => r[0]));
 
     captureEvent(auth.context.userId, orgId, "knowledge_base_item_added", { source: "url" });
 

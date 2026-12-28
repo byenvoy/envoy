@@ -4,7 +4,8 @@ import { eq, and, inArray, isNotNull } from "drizzle-orm";
 import { checkPage } from "./check-page";
 import { extractPages, fetchContentHash, type ExtractedPage } from "./extract";
 import { isUnblockerEnabled } from "./unblock";
-import { syncPageChunks } from "@/lib/rag/sync";
+import { isMissingError, recordMissingPage } from "./missing-page";
+import { savePageWithChunks } from "@/lib/rag/sync";
 import { getOrgSubscription, isActiveSubscription } from "@/lib/db/helpers/plan-limits";
 import { isCloud } from "@/lib/config";
 
@@ -12,6 +13,7 @@ export interface RecrawlOrgResult {
   pagesChecked: number;
   pagesUpdated: number;
   pagesSkipped: number;
+  pagesRetired: number;
   errors: number;
 }
 
@@ -41,6 +43,7 @@ export async function recrawlOrg(
     pagesChecked: 0,
     pagesUpdated: 0,
     pagesSkipped: 0,
+    pagesRetired: 0,
     errors: 0,
   };
 
@@ -68,6 +71,8 @@ export async function recrawlOrg(
     checkHash: string | null;
   }> = [];
 
+  const missing: typeof pages = [];
+
   for (const page of pages) {
     result.pagesChecked++;
 
@@ -77,6 +82,19 @@ export async function recrawlOrg(
         etag: page.etag,
         lastModified: page.lastModifiedHeader,
       });
+
+      if (isMissingError(check.error)) {
+        missing.push(page);
+        if (onProgress) await onProgress({ pagesChecked: 1 });
+        continue;
+      }
+
+      if (!check.error && page.missingSince) {
+        await db
+          .update(knowledgeBasePages)
+          .set({ missingSince: null })
+          .where(eq(knowledgeBasePages.id, page.id));
+      }
 
       if (!check.changed) {
         result.pagesSkipped++;
@@ -127,6 +145,18 @@ export async function recrawlOrg(
     }
   }
 
+  // If every page is gone, the site is more likely down or being rebuilt than
+  // deliberately emptied. Keep the content rather than wipe the knowledge base.
+  if (missing.length === pages.length && pages.length > 1) {
+    console.warn(`All ${pages.length} pages missing for org ${orgId}; keeping them`);
+    result.errors += missing.length;
+  } else {
+    for (const page of missing) {
+      if (await recordMissingPage(page)) result.pagesRetired++;
+      else result.pagesSkipped++;
+    }
+  }
+
   if (possiblyChanged.length === 0) return result;
 
   // Phase 2: Puppeteer extraction for pages that may have changed
@@ -170,8 +200,8 @@ export async function recrawlOrg(
         continue;
       }
 
-      // Content actually changed — update page and re-sync chunks
-      await db
+      // Content actually changed — update the page and its chunks together
+      await savePageWithChunks(ext.markdown, (tx) => tx
         .update(knowledgeBasePages)
         .set({
           title: ext.title || page.title,
@@ -183,14 +213,9 @@ export async function recrawlOrg(
           updatedAt: now,
           ...(checkHash ? { checkHash } : {}),
         })
-        .where(eq(knowledgeBasePages.id, page.id));
-
-      await syncPageChunks({
-        id: page.id,
-        orgId: page.orgId,
-        markdownContent: ext.markdown,
-        contentHash: ext.contentHash,
-      });
+        .where(eq(knowledgeBasePages.id, page.id))
+        .returning()
+        .then((r) => r[0]));
 
       result.pagesUpdated++;
       if (onProgress) await onProgress({ pagesChecked: 1, pagesUpdated: 1 });

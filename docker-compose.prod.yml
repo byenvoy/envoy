@@ -14,10 +14,25 @@ services:
       HOSTNAME: "0.0.0.0"
     restart: unless-stopped
 
+  # Processes knowledge base crawls and schedules the daily recrawl
+  worker:
+    build: .
+    command: node worker.mjs
+    depends_on:
+      db:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    env_file: .env.local
+    environment:
+      DATABASE_URL: postgresql://envoy:envoy@db:5432/envoy
+    restart: unless-stopped
+
   db:
     image: pgvector/pgvector:pg16
     ports:
-      - "5432:5432"
+      # Local access only; the password below is not a secret
+      - "127.0.0.1:5432:5432"
     environment:
       POSTGRES_DB: envoy
       POSTGRES_USER: envoy
@@ -38,7 +53,7 @@ services:
     env_file: .env.local
     environment:
       DATABASE_URL: postgresql://envoy:envoy@db:5432/envoy
-    command: npx drizzle-kit migrate
+    command: node scripts/migrate.mjs
     restart: "no"
 
 volumes:

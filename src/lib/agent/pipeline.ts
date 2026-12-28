@@ -6,7 +6,7 @@ import { loadSkills } from "@/lib/skills/loader";
 import { getOrgApiKey } from "@/lib/api-keys";
 import { runAgentLoop } from "./loop";
 import { generateDraft, type DraftResult } from "./draft";
-import type { AgentContext, AgentAnalysis, RetrievedChunk } from "./types";
+import type { AgentContext, AgentAnalysis, AgentUsage, RetrievedChunk } from "./types";
 import type { ShopifyCustomerContext } from "@/lib/types/shopify";
 import type { AutopilotTopicRow } from "@/lib/autopilot/types";
 import type { Skill } from "@/lib/skills/types";
@@ -65,7 +65,7 @@ export interface AgentPipelineResult {
   /** Topic row matched by the agent (if any) — used by the gate. */
   matchedTopic: AutopilotTopicRow | null;
   activeTopics: AutopilotTopicRow[];
-  analysisUsage: { inputTokens: number; outputTokens: number };
+  analysisUsage: AgentUsage;
   model: string;
 }
 
@@ -129,7 +129,7 @@ export async function runAgentPipeline(
     retrievedChunks: [],
     customerContext: null,
     analysis: null,
-    usage: { inputTokens: 0, outputTokens: 0 },
+    usage: { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0 },
   };
 
   await runAgentLoop({
