@@ -3,7 +3,7 @@ import { db } from "@/lib/db";
 import { knowledgeBasePages } from "@/lib/db/schema";
 import { eq, and } from "drizzle-orm";
 import { withAuth } from "@/lib/db/helpers";
-import { syncPageChunks } from "@/lib/rag/sync";
+import { savePageWithChunks } from "@/lib/rag/sync";
 import type { KnowledgeBasePage } from "@/lib/types/database";
 
 export async function PUT(
@@ -16,9 +16,12 @@ export async function PUT(
   const { orgId } = auth.context;
 
   const { title, content } = await request.json();
+  if (typeof content !== "string") {
+    return NextResponse.json({ error: "Content is required" }, { status: 400 });
+  }
 
   try {
-    const page = await db
+    const page = await savePageWithChunks(content, (tx) => tx
       .update(knowledgeBasePages)
       .set({
         title,
@@ -32,13 +35,11 @@ export async function PUT(
         )
       )
       .returning()
-      .then((r) => r[0]);
+      .then((r) => r[0]));
 
     if (!page) {
       return NextResponse.json({ error: "Page not found" }, { status: 404 });
     }
-
-    await syncPageChunks(page);
 
     return NextResponse.json({ page });
   } catch (error) {

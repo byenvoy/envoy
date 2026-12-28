@@ -4,49 +4,58 @@ import { eq, and } from "drizzle-orm";
 import { chunkText } from "./chunker";
 import { embedTexts } from "./embeddings";
 
+type Transaction = Parameters<Parameters<typeof db.transaction>[0]>[0];
+
 interface SyncPage {
   id: string;
   orgId: string;
-  markdownContent: string | null;
   contentHash: string | null;
 }
 
-export async function syncPageChunks(
-  page: SyncPage
-): Promise<number> {
-  if (!page.markdownContent) return 0;
+/**
+ * Save a page and replace its chunks as one unit. Embeddings are created
+ * before anything is written, so if that fails the page and its existing
+ * chunks are left exactly as they were and the change is picked up next time.
+ *
+ * `savePage` writes the page inside the transaction and returns its row.
+ */
+export async function savePageWithChunks<T extends SyncPage>(
+  markdown: string,
+  savePage: (tx: Transaction) => Promise<T | undefined>
+): Promise<T | undefined> {
+  const chunks = chunkText(markdown);
+  const embeddings =
+    chunks.length > 0 ? await embedTexts(chunks.map((c) => c.content)) : [];
 
-  // Delete existing chunks for this page
-  await db
-    .delete(knowledgeBaseChunks)
-    .where(eq(knowledgeBaseChunks.pageId, page.id));
+  return db.transaction(async (tx) => {
+    const page = await savePage(tx);
+    if (!page) return undefined;
 
-  // Chunk the content
-  const chunks = chunkText(page.markdownContent);
-  if (chunks.length === 0) return 0;
+    await tx
+      .delete(knowledgeBaseChunks)
+      .where(eq(knowledgeBaseChunks.pageId, page.id));
 
-  // Generate embeddings for all chunks
-  const embeddings = await embedTexts(chunks.map((c) => c.content));
-
-  // Insert chunks with embeddings
-  const rows = chunks.map((chunk, i) => ({
-    pageId: page.id,
-    orgId: page.orgId,
-    chunkIndex: i,
-    content: chunk.content,
-    tokenCount: chunk.tokenCount,
-    embedding: embeddings[i],
-    contentHash: page.contentHash,
-  }));
-
-  await db.insert(knowledgeBaseChunks).values(rows);
-
-  return chunks.length;
+    if (chunks.length > 0) {
+      await tx.insert(knowledgeBaseChunks).values(
+        chunks.map((chunk, i) => ({
+          pageId: page.id,
+          orgId: page.orgId,
+          chunkIndex: i,
+          content: chunk.content,
+          tokenCount: chunk.tokenCount,
+          embedding: embeddings[i],
+          contentHash: page.contentHash,
+        }))
+      );
+    }
+    return page;
+  });
 }
 
+/** Embed active pages that have no chunks, or chunks from older content. */
 export async function syncAllPages(
   orgId: string
-): Promise<{ pagesProcessed: number; chunksCreated: number }> {
+): Promise<{ pagesProcessed: number }> {
   // Get all active pages for the org
   const pages = await db
     .select()
@@ -59,7 +68,7 @@ export async function syncAllPages(
     );
 
   if (pages.length === 0) {
-    return { pagesProcessed: 0, chunksCreated: 0 };
+    return { pagesProcessed: 0 };
   }
 
   // Find pages that already have chunks, with the content_hash they were generated from
@@ -83,11 +92,12 @@ export async function syncAllPages(
     return existingHash !== p.contentHash; // content changed
   });
 
-  let totalChunks = 0;
+  let pagesProcessed = 0;
   for (const page of pagesToProcess) {
-    const count = await syncPageChunks(page);
-    totalChunks += count;
+    if (!page.markdownContent) continue;
+    await savePageWithChunks(page.markdownContent, async () => page);
+    pagesProcessed++;
   }
 
-  return { pagesProcessed: pagesToProcess.length, chunksCreated: totalChunks };
+  return { pagesProcessed };
 }

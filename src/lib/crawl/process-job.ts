@@ -1,12 +1,13 @@
 import { db } from "@/lib/db";
 import { crawlJobs, knowledgeBasePages } from "@/lib/db/schema";
-import { eq, and, ne } from "drizzle-orm";
+import { eq, and, ne, isNull } from "drizzle-orm";
 import { updateJobProgress, completeJob, failJob } from "@/lib/db/helpers/crawl-jobs";
 import { extractPages, type ExtractedPage } from "./extract";
 import { discoverWithBrowser } from "./discover-browser";
 import { checkPage } from "./check-page";
-import { syncPageChunks } from "@/lib/rag/sync";
+import { savePageWithChunks, syncAllPages } from "@/lib/rag/sync";
 import { recrawlOrg } from "./recrawl";
+import { isMissingError, recordMissingPage } from "./missing-page";
 
 interface CrawlJob {
   id: string;
@@ -41,6 +42,9 @@ export async function processInitialCrawlJob(job: CrawlJob) {
             and(
               eq(knowledgeBasePages.orgId, job.orgId),
               eq(knowledgeBasePages.contentHash, page.contentHash),
+              // A page that has gone away mustn't block its replacement
+              eq(knowledgeBasePages.isActive, true),
+              isNull(knowledgeBasePages.missingSince),
               ne(knowledgeBasePages.url, page.url)
             )
           )
@@ -55,7 +59,7 @@ export async function processInitialCrawlJob(job: CrawlJob) {
 
       const headers = await checkPage({ url: page.url });
 
-      const [savedPage] = await db
+      await savePageWithChunks(page.markdown, (tx) => tx
         .insert(knowledgeBasePages)
         .values({
           orgId: job.orgId,
@@ -78,12 +82,12 @@ export async function processInitialCrawlJob(job: CrawlJob) {
             lastModifiedHeader: headers.lastModified,
             lastCrawledAt: new Date(),
             isActive: true,
+            missingSince: null,
             updatedAt: new Date(),
           },
         })
-        .returning();
-
-      await syncPageChunks(savedPage);
+        .returning()
+        .then((r) => r[0]));
       return true;
     } catch (err) {
       console.error(`[job ${job.id}] Failed to save/embed ${page.url}:`, err);
@@ -130,6 +134,12 @@ export async function processInitialCrawlJob(job: CrawlJob) {
 
 export async function processRecrawlJob(job: CrawlJob) {
   try {
+    // Repair pages left without chunks by an earlier failure. Later recrawls
+    // see their content as unchanged and would never fix them.
+    await syncAllPages(job.orgId).catch((err) =>
+      console.error(`[job ${job.id}] Chunk repair failed:`, err)
+    );
+
     const result = await recrawlOrg(job.orgId, async (update) => {
       if (update.totalPages !== undefined) {
         await updateJobProgress(job.id, { totalPages: update.totalPages });
@@ -184,12 +194,24 @@ export async function processResyncJob(job: CrawlJob) {
 
     const now = new Date();
 
+    if (isMissingError(check.error)) {
+      const retired = await recordMissingPage(page, now);
+      await failJob(
+        job.id,
+        retired
+          ? "Page no longer exists on your site, so it was removed from the knowledge base"
+          : "Page not found on your site. It will be removed if it is still missing tomorrow"
+      );
+      return;
+    }
+
     if (!check.changed) {
       await db
         .update(knowledgeBasePages)
         .set({
           etag: check.etag,
           lastModifiedHeader: check.lastModified,
+          missingSince: null,
           lastCrawledAt: now,
         })
         .where(eq(knowledgeBasePages.id, page.id));
@@ -214,6 +236,7 @@ export async function processResyncJob(job: CrawlJob) {
         .set({
           etag: check.etag,
           lastModifiedHeader: check.lastModified,
+          missingSince: null,
           lastCrawledAt: now,
         })
         .where(eq(knowledgeBasePages.id, page.id));
@@ -223,25 +246,22 @@ export async function processResyncJob(job: CrawlJob) {
       return;
     }
 
-    await db
+    const markdown = extracted.markdown;
+    await savePageWithChunks(markdown, (tx) => tx
       .update(knowledgeBasePages)
       .set({
         title: extracted.title || page.title,
-        markdownContent: extracted.markdown,
+        markdownContent: markdown,
         contentHash: extracted.contentHash,
         etag: check.etag,
         lastModifiedHeader: check.lastModified,
+        missingSince: null,
         lastCrawledAt: now,
         updatedAt: now,
       })
-      .where(eq(knowledgeBasePages.id, page.id));
-
-    await syncPageChunks({
-      id: page.id,
-      orgId: page.orgId,
-      markdownContent: extracted.markdown,
-      contentHash: extracted.contentHash,
-    });
+      .where(eq(knowledgeBasePages.id, page.id))
+      .returning()
+      .then((r) => r[0]));
 
     console.log(`[job ${job.id}] Resync complete for ${url}`);
     await completeJob(job.id);
