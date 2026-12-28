@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import type { AutopilotTopic, AutopilotMode } from "@/lib/types/database";
+import type { Readiness } from "@/lib/autopilot/readiness";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 
 const MODE_LABELS: Record<AutopilotMode, { label: string; color: string }> = {
@@ -37,10 +38,11 @@ const TOPIC_TEMPLATES = [
 
 interface TopicListProps {
   initialTopics: AutopilotTopic[];
-  isCloud: boolean;
+  /** By topic ID. Null when topics are activated for the organization. */
+  readiness: Record<string, Readiness> | null;
 }
 
-export function TopicList({ initialTopics, isCloud }: TopicListProps) {
+export function TopicList({ initialTopics, readiness }: TopicListProps) {
   const [topics, setTopics] = useState<AutopilotTopic[]>(initialTopics);
   const [showForm, setShowForm] = useState(false);
   const [showTemplates, setShowTemplates] = useState(false);
@@ -54,6 +56,10 @@ export function TopicList({ initialTopics, isCloud }: TopicListProps) {
   const [editName, setEditName] = useState("");
   const [editDescription, setEditDescription] = useState("");
   const [deleteTopicId, setDeleteTopicId] = useState<string | null>(null);
+  const [activateTopicId, setActivateTopicId] = useState<string | null>(null);
+  // Topics whose earlier results stopped counting when they were edited here
+  const [restarted, setRestarted] = useState<string[]>([]);
+  const [error, setError] = useState<string | null>(null);
 
   async function createTopic(opts: {
     name: string;
@@ -102,13 +108,28 @@ export function TopicList({ initialTopics, isCloud }: TopicListProps) {
     }
   }
 
-  async function handleModeChange(topicId: string, mode: AutopilotMode) {
-    await fetch(`/api/autopilot/topics/${topicId}`, {
-      method: "PUT",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ mode }),
-    });
-    setTopics(topics.map((t) => (t.id === topicId ? { ...t, mode } : t)));
+  /** Returns the topic's mode afterwards, or null if the change failed. */
+  async function updateTopic(
+    topicId: string,
+    changes: { mode?: AutopilotMode; name?: string; description?: string }
+  ): Promise<AutopilotMode | null> {
+    setError(null);
+    try {
+      const res = await fetch(`/api/autopilot/topics/${topicId}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(changes),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error);
+      setTopics((prev) =>
+        prev.map((t) => (t.id === topicId ? { ...t, ...changes, mode: data.mode } : t))
+      );
+      return data.mode;
+    } catch {
+      setError("That change wasn't saved. Try again.");
+      return null;
+    }
   }
 
   async function handleDelete(topicId: string) {
@@ -118,21 +139,29 @@ export function TopicList({ initialTopics, isCloud }: TopicListProps) {
 
   async function handleEditSave(topicId: string) {
     if (!editName.trim() || !editDescription.trim()) return;
-    await fetch(`/api/autopilot/topics/${topicId}`, {
-      method: "PUT",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ name: editName.trim(), description: editDescription.trim() }),
-    });
-    setTopics(
-      topics.map((t) =>
-        t.id === topicId ? { ...t, name: editName.trim(), description: editDescription.trim() } : t
-      )
-    );
+    const before = topics.find((t) => t.id === topicId);
+    const changes = { name: editName.trim(), description: editDescription.trim() };
+    if (!(await updateTopic(topicId, changes))) return;
+    if (before?.name !== changes.name || before.description !== changes.description) {
+      setRestarted((prev) => [...prev, topicId]);
+    }
     setEditingId(null);
+  }
+
+  function progress(topicId: string): string {
+    const result = restarted.includes(topicId) ? undefined : readiness?.[topicId];
+    if (!result) return "No replies reviewed yet.";
+    if (result.ready) return `Ready: ${result.unchanged} of ${result.reviewed} replies sent unchanged.`;
+    return `Not ready yet: ${result.missing.join("; ")}.`;
   }
 
   return (
     <div className="space-y-3">
+      {error && (
+        <p role="alert" className="text-xs text-error">
+          {error}
+        </p>
+      )}
       {topics.map((topic) => (
         <div
           key={topic.id}
@@ -151,6 +180,11 @@ export function TopicList({ initialTopics, isCloud }: TopicListProps) {
                 rows={2}
                 className="w-full rounded-lg border border-border bg-surface-alt px-3 py-2 text-sm text-text-primary focus:border-primary focus:outline-none"
               />
+              {topic.mode !== "off" && (
+                <p className="text-xs text-text-secondary">
+                  Changing the name or description starts calibration again.
+                </p>
+              )}
               <div className="flex gap-2">
                 <button
                   onClick={() => handleEditSave(topic.id)}
@@ -180,7 +214,7 @@ export function TopicList({ initialTopics, isCloud }: TopicListProps) {
                 <button
                   role="switch"
                   aria-checked={topic.mode !== "off"}
-                  onClick={() => handleModeChange(topic.id, topic.mode === "off" ? (isCloud ? "shadow" : "auto") : "off")}
+                  onClick={() => updateTopic(topic.id, { mode: topic.mode === "off" ? "shadow" : "off" })}
                   className={`relative inline-flex h-7 w-14 shrink-0 cursor-pointer items-center rounded-full transition-colors ${
                     topic.mode !== "off" ? "bg-primary" : "bg-border"
                   }`}
@@ -217,8 +251,20 @@ export function TopicList({ initialTopics, isCloud }: TopicListProps) {
                   </div>
                   <p className="mt-1 text-xs text-text-secondary">
                     Getting ready for auto-replies. Drafts require your review
-                    before sending while calibration completes. We&#39;ll notify you when ready to go live.
+                    before sending while calibration completes.
+                    {!readiness && <> We&#39;ll notify you when ready to go live.</>}
                   </p>
+                  {readiness && (
+                    <div className="mt-2 flex items-center justify-between gap-3">
+                      <p className="text-xs text-text-secondary">{progress(topic.id)}</p>
+                      <button
+                        onClick={() => setActivateTopicId(topic.id)}
+                        className="shrink-0 rounded-lg px-3 py-1.5 text-[13px] font-medium text-primary hover:text-primary-dark focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-1"
+                      >
+                        Go live
+                      </button>
+                    </div>
+                  )}
                 </div>
               )}
 
@@ -330,7 +376,7 @@ export function TopicList({ initialTopics, isCloud }: TopicListProps) {
                     await createTopic({
                       name: template.name,
                       description: template.description,
-                      mode: isCloud ? "shadow" : "auto",
+                      mode: "shadow",
                     });
                   } finally {
                     setAddingTemplate(null);
@@ -359,6 +405,22 @@ export function TopicList({ initialTopics, isCloud }: TopicListProps) {
           + Create custom topic
         </button>
       )}
+
+      <ConfirmDialog
+        open={activateTopicId !== null}
+        title="Go live"
+        description={
+          activateTopicId
+            ? `Customers will get replies on this topic that nobody has read. ${progress(activateTopicId)}`
+            : ""
+        }
+        confirmLabel="Go live"
+        onConfirm={() => {
+          if (activateTopicId) updateTopic(activateTopicId, { mode: "auto" });
+          setActivateTopicId(null);
+        }}
+        onCancel={() => setActivateTopicId(null)}
+      />
 
       <ConfirmDialog
         open={deleteTopicId !== null}

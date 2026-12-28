@@ -52,6 +52,10 @@ export async function POST(request: NextRequest) {
 
       // Confidence scores differ between models, so results from the old one
       // don't show that this one is safe to send unread
+      await tx
+        .update(autopilotTopics)
+        .set({ calibratingSince: new Date() })
+        .where(eq(autopilotTopics.orgId, orgId));
       const paused = await tx
         .update(autopilotTopics)
         .set({ mode: "shadow" })

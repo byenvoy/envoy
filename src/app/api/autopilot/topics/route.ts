@@ -59,7 +59,8 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Name and description are required" }, { status: 400 });
   }
 
-  if (mode && !["off", "shadow", "auto"].includes(mode)) {
+  // New topics calibrate first, so they can't start in "auto"
+  if (mode && !["off", "shadow"].includes(mode)) {
     return NextResponse.json({ error: "Invalid mode" }, { status: 400 });
   }
 

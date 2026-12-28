@@ -1,3 +1,5 @@
+import { escapeHtml } from "./escape";
+
 type InviteRole = "owner" | "agent";
 
 export function teamInvite({
@@ -199,14 +201,6 @@ function resolveInviter({
   };
 }
 
-function escapeHtml(input: string): string {
-  return input
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&#39;");
-}
 
 function escapeAttr(input: string): string {
   return input.replace(/"/g, "&quot;");

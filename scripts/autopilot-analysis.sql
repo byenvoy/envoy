@@ -2,6 +2,8 @@
 -- Autopilot Performance Analysis Queries
 -- Run these against your Postgres database to evaluate whether
 -- autopilot topics are ready to activate (shadow -> auto mode).
+-- For a yes or no per topic, and to activate one, run the autopilot
+-- command instead (src/cli/autopilot.ts).
 -- =============================================================
 
 -- ---------------------------------------------------------
@@ -36,13 +38,13 @@ SELECT
   t.name AS topic,
   o.name AS org,
   COUNT(e.id) AS total,
-  COUNT(e.id) FILTER (WHERE e.human_action = 'approved') AS approved,
-  COUNT(e.id) FILTER (WHERE e.human_action = 'approved' AND (e.edit_distance IS NULL OR e.edit_distance = 0)) AS approved_no_edits,
-  COUNT(e.id) FILTER (WHERE e.human_action = 'approved' AND e.edit_distance > 0) AS approved_with_edits,
+  COUNT(e.id) FILTER (WHERE e.human_action IN ('approved_no_edit', 'approved_with_edit')) AS approved,
+  COUNT(e.id) FILTER (WHERE e.human_action = 'approved_no_edit') AS approved_no_edits,
+  COUNT(e.id) FILTER (WHERE e.human_action = 'approved_with_edit') AS approved_with_edits,
   COUNT(e.id) FILTER (WHERE e.human_action = 'discarded') AS discarded,
   COUNT(e.id) FILTER (WHERE e.human_action IS NULL) AS pending,
   ROUND(
-    100.0 * COUNT(e.id) FILTER (WHERE e.human_action = 'approved' AND (e.edit_distance IS NULL OR e.edit_distance = 0))
+    100.0 * COUNT(e.id) FILTER (WHERE e.human_action = 'approved_no_edit')
     / NULLIF(COUNT(e.id) FILTER (WHERE e.human_action IS NOT NULL), 0), 1
   ) AS approved_no_edit_rate_pct
 FROM autopilot_evaluations e
@@ -137,45 +139,3 @@ JOIN organizations o ON o.id = c.org_id
 WHERE c.autopilot_disabled = true
 GROUP BY t.id, t.name, o.name
 ORDER BY escalated_conversations DESC;
-
--- ---------------------------------------------------------
--- 7. ACTIVATION READINESS SCORECARD
---    Quick yes/no check per topic. Thresholds you can adjust:
---      - min_volume: at least 20 evaluations
---      - min_pass_rate: 80%+ of evaluations pass all gates
---      - min_approval_rate: 70%+ of passed drafts approved without edits
---      - max_discard_rate: <10% of passed drafts discarded
--- ---------------------------------------------------------
-WITH topic_stats AS (
-  SELECT
-    t.id,
-    t.name AS topic,
-    t.mode,
-    o.name AS org,
-    COUNT(e.id) AS total_evals,
-    COUNT(e.id) FILTER (WHERE e.all_gates_passed) AS passed,
-    COUNT(e.id) FILTER (WHERE e.human_action = 'approved' AND (e.edit_distance IS NULL OR e.edit_distance = 0)) AS approved_no_edits,
-    COUNT(e.id) FILTER (WHERE e.human_action = 'discarded' AND e.all_gates_passed) AS discarded_after_pass,
-    COUNT(e.id) FILTER (WHERE e.human_action IS NOT NULL AND e.all_gates_passed) AS reviewed
-  FROM autopilot_topics t
-  JOIN organizations o ON o.id = t.org_id
-  LEFT JOIN autopilot_evaluations e ON e.gate1_topic_id = t.id
-  WHERE t.mode = 'shadow'
-  GROUP BY t.id, t.name, t.mode, o.name
-)
-SELECT
-  topic,
-  org,
-  total_evals,
-  ROUND(100.0 * passed / NULLIF(total_evals, 0), 1) AS pass_rate_pct,
-  ROUND(100.0 * approved_no_edits / NULLIF(reviewed, 0), 1) AS no_edit_approval_pct,
-  ROUND(100.0 * discarded_after_pass / NULLIF(reviewed, 0), 1) AS discard_rate_pct,
-  CASE
-    WHEN total_evals < 20 THEN 'NOT READY — insufficient volume (' || total_evals || '/20)'
-    WHEN 100.0 * passed / NULLIF(total_evals, 0) < 80 THEN 'NOT READY — pass rate too low'
-    WHEN 100.0 * approved_no_edits / NULLIF(reviewed, 0) < 70 THEN 'NOT READY — too many edits needed'
-    WHEN 100.0 * discarded_after_pass / NULLIF(reviewed, 0) > 10 THEN 'NOT READY — discard rate too high'
-    ELSE 'READY TO ACTIVATE'
-  END AS verdict
-FROM topic_stats
-ORDER BY org, topic;

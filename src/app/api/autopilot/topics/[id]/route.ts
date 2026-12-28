@@ -4,6 +4,7 @@ import { db } from "@/lib/db";
 import { autopilotTopics } from "@/lib/db/schema";
 import { eq, and } from "drizzle-orm";
 import { embedText } from "@/lib/rag/embeddings";
+import { isCloud } from "@/lib/config";
 
 export async function PUT(
   request: NextRequest,
@@ -21,9 +22,18 @@ export async function PUT(
     return NextResponse.json({ error: "Invalid mode" }, { status: 400 });
   }
 
-  // Fetch current topic to check if description changed
+  // On the hosted version we decide when a topic is ready (src/cli/autopilot.ts)
+  if (mode === "auto" && isCloud()) {
+    return NextResponse.json({ error: "Topics go live once calibration completes" }, { status: 403 });
+  }
+
   const existing = await db
-    .select({ description: autopilotTopics.description })
+    .select({
+      name: autopilotTopics.name,
+      description: autopilotTopics.description,
+      confidenceThreshold: autopilotTopics.confidenceThreshold,
+      mode: autopilotTopics.mode,
+    })
     .from(autopilotTopics)
     .where(and(eq(autopilotTopics.id, id), eq(autopilotTopics.orgId, orgId)))
     .then((r) => r[0]);
@@ -38,6 +48,17 @@ export async function PUT(
   if (mode !== undefined) update.mode = mode;
   if (confidence_threshold !== undefined) update.confidenceThreshold = String(confidence_threshold);
   if (daily_send_limit !== undefined) update.dailySendLimit = daily_send_limit;
+
+  // These decide which tickets match, so earlier results no longer apply
+  const matchingChanged =
+    (name !== undefined && name !== existing.name) ||
+    (description !== undefined && description !== existing.description) ||
+    (confidence_threshold !== undefined &&
+      Number(confidence_threshold) !== Number(existing.confidenceThreshold));
+  if (matchingChanged) {
+    update.calibratingSince = new Date();
+    if ((mode ?? existing.mode) === "auto") update.mode = "shadow";
+  }
 
   // Re-embed if description changed
   if (description && description !== existing.description) {
@@ -59,7 +80,7 @@ export async function PUT(
     return NextResponse.json({ error: message }, { status: 500 });
   }
 
-  return NextResponse.json({ ok: true });
+  return NextResponse.json({ ok: true, mode: update.mode ?? existing.mode });
 }
 
 export async function DELETE(

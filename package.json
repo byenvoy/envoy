@@ -5,6 +5,7 @@
   "scripts": {
     "dev": "next dev",
     "worker": "tsx --env-file=.env.local src/worker/crawl.ts",
+    "autopilot": "tsx --env-file=.env.local src/cli/autopilot.ts",
     "build": "next build",
     "start": "next start",
     "lint": "eslint",

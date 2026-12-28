@@ -10,6 +10,7 @@ Envoy is a self-hosted AI customer support platform with a human-in-the-loop RAG
 
 - `npm run dev` — Start development server
 - `npm run worker` — Start KB crawl worker (required for knowledge base sync; run in a separate terminal)
+- `npm run autopilot` — List autopilot topics and whether they are ready to go live; `-- activate <id>` and `-- pause <id>` change them (in the Docker image: `node autopilot.mjs`)
 - `npm run build` — Production build
 - `npm run lint` — Run ESLint
 - `npm start` — Start production server
@@ -79,6 +80,8 @@ One pipeline for every provider. Code decides the order of steps; the model only
 3. **Draft** (`draft.ts`): writes the reply from numbered sources, citing them as `[1]`. `sources.ts` removes the markers and records the citations, so stored and sent text never contains them.
 4. **Check** (`check.ts`): judges the finished draft against the sources. Only runs when the ticket matches a topic, and any error counts as a failure.
 5. **Route** (`route.ts`): plain code picks auto-send, shadow or a person. Regenerated and retried drafts are never auto-sent.
+
+**Going live:** topics calibrate (`shadow`) before they send (`auto`). `src/lib/autopilot/readiness.ts` holds the rules and only counts results since `calibrating_since`, which restarts when the topic's wording or cutoff or the organization's model changes. On the hosted version only the command can activate a topic; self-hosters can also use the Autopilot page.
 
 The `gate1`–`gate4` columns on `autopilot_evaluations` record topic match, enough information, escalation and draft check.
 

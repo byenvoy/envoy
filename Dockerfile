@@ -32,6 +32,10 @@ RUN npx esbuild src/worker/crawl.ts --bundle --platform=node --format=esm \
     --external:@browserbasehq/sdk --external:undici \
     --alias:@/lib=./src/lib --alias:@/worker=./src/worker
 
+# Bundle the command that activates autopilot topics
+RUN npx esbuild src/cli/autopilot.ts --bundle --platform=node --format=esm \
+    --outfile=dist/autopilot.mjs --external:postgres --alias:@/lib=./src/lib
+
 # --- Production ---
 FROM base AS runner
 ENV NODE_ENV=production
@@ -62,8 +66,9 @@ COPY --from=builder /app/scripts/migrate.mjs ./scripts/migrate.mjs
 # Copy all node_modules (needed for worker runtime deps + migration)
 COPY --from=deps /app/node_modules ./node_modules
 
-# Copy worker bundle
+# Copy worker and command bundles
 COPY --from=builder /app/dist/worker.mjs ./worker.mjs
+COPY --from=builder /app/dist/autopilot.mjs ./autopilot.mjs
 
 # Set correct permissions
 RUN chown -R nextjs:nodejs /app

@@ -24,7 +24,8 @@ Findings and planned work from the December 2026 architecture review. The fixes 
 - [x] Triage with a decision model for Baseten, OpenAI and Google keys, saving every probability.
 - [ ] Set the topic and escalation cutoffs from real tickets, using `autopilot_evaluations.triage_decisions` and `human_action`. Escalation uses 0.5 for now.
 - [ ] Try it with a real key for each provider. So far it has only run against a fake model server.
-- [ ] Hosted version: add a way to move a topic from calibrating to live. Settings only turns a topic on (calibrating) or off.
+- [x] Start every topic in calibration, and add a command to see which are ready and activate them (`src/cli/autopilot.ts`).
+- [ ] Show topic results to us in an admin page, once there are enough organizations to need one. `/api/autopilot/metrics` and `topic-metrics.tsx` are unused, and count drafts that would not have been sent.
 - [ ] Record real prices for Baseten models outside the recommended list. Their usage is logged at $0.
 - [ ] Rebuild evals once there are real tickets to test with. `human_action` and `edit_distance` already record how much people change drafts.
 
