@@ -34,8 +34,11 @@ import { logUsage } from "@/lib/usage/log";
  */
 export async function generateDraftAgent(
   conversationId: string,
-  isRegeneration = false,
-  userId?: string
+  {
+    isRegeneration,
+    allowAutoSend,
+    userId,
+  }: { isRegeneration: boolean; allowAutoSend: boolean; userId?: string }
 ): Promise<"drafted" | "escalated"> {
   const conversation = await db
     .select()
@@ -177,6 +180,7 @@ export async function generateDraftAgent(
     const gate = await evaluateAgentGates({
       analysis: result.analysis,
       matchedTopic,
+      allowAutoSend,
       hasDraft: draftText.trim().length > 0,
       checkRetrieval: () => judgeRetrievalQuality(gateInput),
       checkDraft: () => validateDraft({ ...gateInput, draftContent: draftText }),

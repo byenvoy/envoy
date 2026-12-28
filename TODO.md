@@ -8,7 +8,7 @@ These stand on their own and are worth doing whether or not the rearchitecture g
 
 - [x] **Check drafts before auto-send in the agent pipeline.** Retrieval and draft checks now run in `src/lib/autopilot/agent-gates.ts`, and the daily send limit applies again.
   - Note: agent-pipeline evaluations from before this change recorded gates 2 and 4 as passed without checking, so older pass rates on the metrics page aren't meaningful.
-- [ ] **Decide whether "Regenerate" may auto-send.** When a person regenerates a draft on an auto-mode topic, the new draft can be emailed straight away instead of waiting for their review. Both pipelines do this.
+- [x] **Never auto-send regenerated or retried drafts.** Both always wait for human review, in both pipelines.
 - [ ] **Don't lose a page's chunks when embedding fails.** `syncPageChunks` (`src/lib/rag/sync.ts`) deletes the old chunks before creating new embeddings. In a recrawl or resync the page's new hash is already saved, so later recrawls see it as unchanged and skip it.
   - Done when: embeddings are created first, then chunks and page hash are swapped in one transaction.
 - [ ] **Retire pages removed from the customer's site.** A 404 on recrawl is logged as an error and the old content stays searchable. Nothing sets `is_active` to false, and `matchChunks` doesn't filter on it.

@@ -19,21 +19,34 @@ export type DraftOutcome = "drafted" | "escalated";
  * `autopilot_evaluations` rows; downstream consumers (inbox UI,
  * auto-send, analytics) don't care which one ran.
  *
+ * Auto-send is only possible on the first attempt at a message. Regenerated
+ * drafts and retries always wait for a person: someone asking for a new draft
+ * wants to read it, and a retry can't tell whether the first attempt already
+ * sent a reply.
+ *
  * Returns the outcome so callers can persist conversations.draft_state.
  * Only the agent pipeline can escalate without drafting; the classic
  * pipeline always produces a draft when it succeeds.
  */
 export async function generateDraftForConversation(
   conversationId: string,
-  isRegeneration = false,
-  userId?: string
+  {
+    isRegeneration = false,
+    isRetry = false,
+    userId,
+  }: { isRegeneration?: boolean; isRetry?: boolean; userId?: string } = {}
 ): Promise<DraftOutcome> {
+  const options = {
+    isRegeneration,
+    allowAutoSend: !isRegeneration && !isRetry,
+    userId,
+  };
   const provider = await resolveProvider(conversationId);
 
   if (provider === "anthropic") {
-    return generateDraftAgent(conversationId, isRegeneration, userId);
+    return generateDraftAgent(conversationId, options);
   }
-  await generateDraftClassic(conversationId, isRegeneration);
+  await generateDraftClassic(conversationId, options);
   return "drafted";
 }
 

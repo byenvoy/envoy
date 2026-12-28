@@ -54,7 +54,10 @@ export async function POST(
   }
 
   try {
-    const outcome = await generateDraftForConversation(id, true, auth.context.userId);
+    const outcome = await generateDraftForConversation(id, {
+      isRegeneration: true,
+      userId: auth.context.userId,
+    });
     await db
       .update(conversations)
       .set({ draftState: outcome, updatedAt: new Date() })

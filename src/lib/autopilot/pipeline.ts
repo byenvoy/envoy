@@ -169,7 +169,7 @@ export async function runAutopilotPipeline(
   const topicMode = matchedTopic?.mode ?? "shadow";
   let outcome: AutopilotOutcome;
 
-  if (topicMode === "auto") {
+  if (topicMode === "auto" && params.allowAutoSend) {
     // Reset daily count if needed
     if (matchedTopic && new Date(matchedTopic.dailySendsResetAt) < startOfToday()) {
       await db

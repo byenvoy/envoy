@@ -161,6 +161,7 @@ export async function pollConnection(
   // e.g. an earlier poll crashed mid-run) or failed outright. Escalated /
   // skipped / drafted states are decisions and are not retried. Bounded by
   // a 24h window so genuinely failing-forever conversations age out.
+  // Retried drafts are never auto-sent (see generateDraftForConversation).
   const stuckCutoff = new Date(Date.now() - STUCK_RETRY_LOOKBACK_MS);
   const stuckCandidates = await db
     .select({ id: conversations.id })
@@ -190,7 +191,7 @@ export async function pollConnection(
     if (lastMsg.isAutomated) continue;
 
     try {
-      const outcome = await generateDraftForConversation(stuckId);
+      const outcome = await generateDraftForConversation(stuckId, { isRetry: true });
       await setDraftState(stuckId, outcome);
     } catch (err) {
       console.error(`Stuck-conversation draft retry failed for ${stuckId}:`, err);

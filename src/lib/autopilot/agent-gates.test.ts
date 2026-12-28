@@ -33,6 +33,7 @@ async function run({
   escalate = false,
   matchedTopic = topic() as AutopilotTopicRow | null,
   hasDraft = true,
+  allowAutoSend = true,
   retrievalOk = true,
   draftOk = true,
 } = {}) {
@@ -41,6 +42,7 @@ async function run({
     analysis: { autopilotConfidence: confidence, escalationFlag: escalate },
     matchedTopic,
     hasDraft,
+    allowAutoSend,
     now,
     checkRetrieval: async () => (calls.push("retrieval"), retrieval(retrievalOk)),
     checkDraft: async () => (calls.push("draft"), validation(draftOk)),
@@ -86,6 +88,12 @@ test("shadow topics run the checks but never send", async () => {
   const matchedTopic = topic({ mode: "shadow" });
   assert.equal((await run({ matchedTopic })).outcome, "shadow_tagged");
   assert.equal((await run({ matchedTopic, draftOk: false })).outcome, "human_queue");
+});
+
+test("never sends when a person must review the draft", async () => {
+  const result = await run({ allowAutoSend: false });
+  assert.equal(result.allPassed, true);
+  assert.equal(result.outcome, "shadow_tagged");
 });
 
 test("respects the daily send limit", async () => {

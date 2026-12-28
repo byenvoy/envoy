@@ -30,6 +30,7 @@ export async function evaluateAgentGates({
   analysis,
   matchedTopic,
   hasDraft,
+  allowAutoSend,
   checkRetrieval,
   checkDraft,
   now = new Date(),
@@ -37,6 +38,8 @@ export async function evaluateAgentGates({
   analysis: Pick<AgentAnalysis, "autopilotConfidence" | "escalationFlag">;
   matchedTopic: AutopilotTopicRow | null;
   hasDraft: boolean;
+  /** False when a person must review the draft, even if every gate passes. */
+  allowAutoSend: boolean;
   checkRetrieval: () => Promise<RetrievalJudgmentResult>;
   checkDraft: () => Promise<ValidationResult>;
   now?: Date;
@@ -71,6 +74,7 @@ export async function evaluateAgentGates({
   if (!result.gate4.passed) return { ...result, failureGate: 4 };
 
   const canSend =
+    allowAutoSend &&
     matchedTopic.mode === "auto" &&
     sendsToday(matchedTopic, now) < matchedTopic.dailySendLimit;
   return { ...result, allPassed: true, outcome: canSend ? "auto_sent" : "shadow_tagged" };
