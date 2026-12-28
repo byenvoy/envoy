@@ -1,9 +1,11 @@
-import puppeteer, { type Browser, type Page } from "puppeteer";
+import type { Browser, Page } from "puppeteer";
 import { JSDOM } from "jsdom";
 import TurndownService from "turndown";
 import { computeHash } from "./hash";
 import { fetchViaUnblocker, isUnblockerEnabled, probeBlock } from "./unblock";
 import { createRenewingSession } from "./session";
+import { launchCrawlBrowser } from "./browser";
+import { assertPublicUrl } from "@/lib/net/public-address";
 
 const BROWSER_UA =
   "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36";
@@ -333,6 +335,18 @@ async function extractOne(
   sessionBrowser: Browser | null,
   blockedHosts: Set<string>
 ): Promise<ExtractedPage> {
+  try {
+    await assertPublicUrl(url);
+  } catch (err) {
+    return {
+      url,
+      title: null,
+      markdown: null,
+      contentHash: null,
+      error: err instanceof Error ? err.message : "Invalid URL",
+    };
+  }
+
   if (blockedHosts.has(hostOf(url))) {
     // Tier 3: a Browserbase session runs full extractSingle (JS + tab-clicking),
     // recovering content the no-JS Fetch tier misses (e.g. non-active FAQ tabs).
@@ -370,11 +384,7 @@ export async function extractPages(
 
   // Local Puppeteer for reachable hosts (free, renders JS).
   const localBrowser = hasReachable
-    ? await puppeteer.launch({
-        headless: "shell",
-        executablePath: process.env.PUPPETEER_EXECUTABLE_PATH || undefined,
-        args: ["--no-sandbox", "--disable-setuid-sandbox", "--disable-gpu", "--disable-dev-shm-usage", "--disable-software-rasterizer", "--disable-blink-features=AutomationControlled"],
-      })
+    ? await launchCrawlBrowser()
     : null;
 
   // Tier 3: a renewing Browserbase session for blocked hosts — recreated as it

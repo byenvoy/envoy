@@ -4,6 +4,7 @@ import {
   probeBlock,
   type BlockReason,
 } from "./unblock";
+import { publicFetch } from "@/lib/net/public-fetch";
 
 const BROWSER_UA =
   "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36";
@@ -121,7 +122,7 @@ function sameDomain(base: string, candidate: string): boolean {
 
 async function fetchText(url: string): Promise<string | null> {
   try {
-    const res = await fetch(url, {
+    const res = await publicFetch(url, {
       signal: AbortSignal.timeout(10000),
       headers: { "User-Agent": BROWSER_UA },
     });
@@ -311,7 +312,7 @@ async function fromCommonPaths(baseUrl: string): Promise<string[]> {
   const results = await Promise.allSettled(
     COMMON_SUPPORT_PATHS.map(async (path) => {
       const url = `${baseUrl}${path}`;
-      const res = await fetch(url, {
+      const res = await publicFetch(url, {
         method: "HEAD",
         signal: AbortSignal.timeout(5000),
         headers: { "User-Agent": BROWSER_UA },
@@ -344,7 +345,7 @@ async function fromSupportSubdomains(baseUrl: string): Promise<string[]> {
   const results = await Promise.allSettled(
     subdomains.map(async (sub) => {
       const url = `https://${sub}.${baseDomain}`;
-      const res = await fetch(url, {
+      const res = await publicFetch(url, {
         method: "HEAD",
         signal: AbortSignal.timeout(5000),
         headers: { "User-Agent": BROWSER_UA },

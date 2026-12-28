@@ -13,6 +13,7 @@ Envoy is a self-hosted AI customer support platform with a human-in-the-loop RAG
 - `npm run build` — Production build
 - `npm run lint` — Run ESLint
 - `npm start` — Start production server
+- `npm test` — Run unit tests (needs a local Chrome; set `PUPPETEER_EXECUTABLE_PATH` if Puppeteer's own is missing)
 - `npm run eval` — Run LLM regression suites (see `evals/README.md`); accepts `agent`, `draft`, `validator`, or `all`
 - `docker compose up db -d` — Start local Postgres (required for dev)
 - `docker compose down` — Stop local Postgres (data persists)
@@ -37,6 +38,7 @@ Envoy is a self-hosted AI customer support platform with a human-in-the-loop RAG
 
 - **Responsive design:** Mobile-first approach. Design for mobile, scale up using Tailwind breakpoints (`sm:`, `md:`, `lg:`, `xl:`)
 - **Tailwind v4:** Config lives in CSS (`@theme` in `globals.css`), not in a `tailwind.config.js` file
+- **Outbound requests to user-supplied URLs:** use `publicFetch` (`src/lib/net/public-fetch.ts`) and `launchCrawlBrowser` (`src/lib/crawl/browser.ts`), never plain `fetch` or `puppeteer.launch`. They refuse non-public addresses.
 - **Server Components by default:** Only add `"use client"` when the component needs event handlers, hooks, or browser APIs
 - **Database naming:** snake_case for all table and column names in Postgres; camelCase in Drizzle schema and TypeScript code. Never use snake_case types from `src/lib/types/database.ts` for Drizzle query results — use Drizzle inferred types (`typeof table.$inferSelect`) instead.
 

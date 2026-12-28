@@ -4,6 +4,8 @@ import type {
   ShopifyReturn,
 } from "@/lib/types/shopify";
 
+import { isValidShopDomain } from "./shopify-oauth-config";
+
 const API_VERSION = "2025-01";
 
 interface GraphQLResponse<T> {
@@ -16,6 +18,9 @@ export class ShopifyClient {
   private headers: Record<string, string>;
 
   constructor(shopDomain: string, accessToken: string) {
+    if (!isValidShopDomain(shopDomain)) {
+      throw new Error("Invalid shop domain");
+    }
     this.endpoint = `https://${shopDomain}/admin/api/${API_VERSION}/graphql.json`;
     this.headers = {
       "Content-Type": "application/json",
