@@ -21,6 +21,8 @@ Findings and planned work from the December 2026 architecture review. The fixes 
 - [x] Load skill text in code, and drop the generated `voice` and `autopilot` skills.
 - [x] Move to current models, and allow any Baseten model.
 - [x] Only use Shopify orders placed with the sender's email address.
+- [x] Triage with a decision model for Baseten, OpenAI and Google keys, saving every probability.
+- [ ] Set the topic and escalation cutoffs from real tickets, using `autopilot_evaluations.triage_decisions` and `human_action`. Escalation uses 0.5 for now.
 - [ ] Try it with a real key for each provider. So far it has only run against a fake model server.
 - [ ] Hosted version: add a way to move a topic from calibrating to live. Settings only turns a topic on (calibrating) or off.
 - [ ] Record real prices for Baseten models outside the recommended list. Their usage is logged at $0.
@@ -44,4 +46,4 @@ Findings and planned work from the December 2026 architecture review. The fixes 
 ## Decided against for now
 
 - **Pi harness:** answering a ticket is a short, fixed sequence, and Pi's message types don't carry citations. Reconsider for multi-step actions (such as refunds), a chat assistant for support agents, or customer-supplied tools.
-- **Decision models:** they match a small general model at classification in published tests but are weaker at judging drafts, and save very little money. One kind of LLM call that works with every provider is simpler. Triage is one function (`src/lib/pipeline/triage.ts`), so this is easy to revisit.
+- **Decision models for checking drafts:** in published tests they are weaker at judging, which means comparing a draft with several facts at once. Triage uses them where the provider has one.

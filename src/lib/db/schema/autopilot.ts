@@ -12,6 +12,7 @@ import {
 import { organizations } from "./organizations";
 import { conversations } from "./conversations";
 import { vector1536 } from "./columns";
+import type { TriageDecisions } from "@/lib/pipeline/types";
 
 export const autopilotTopics = pgTable(
   "autopilot_topics",
@@ -73,6 +74,9 @@ export const autopilotEvaluations = pgTable(
     gate4Confidence: numeric("gate4_confidence"),
     gate4Checks: jsonb("gate4_checks"),
     gate4Reasoning: text("gate4_reasoning"),
+
+    // Every probability behind the triage, when a decision model did it
+    triageDecisions: jsonb("triage_decisions").$type<TriageDecisions>(),
 
     // Outcome
     allGatesPassed: boolean("all_gates_passed").notNull().default(false),

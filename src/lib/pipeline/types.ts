@@ -23,6 +23,14 @@ export const CATEGORIES = [
   "other",
 ] as const;
 
+/** A decision model's probabilities, kept so cutoffs can be set from real tickets. */
+export interface TriageDecisions {
+  model: string;
+  category: Record<string, number>;
+  escalation: { reason: string; probability: number }[];
+  topics: { id: string; name: string; probability: number }[];
+}
+
 export interface Triage {
   category: (typeof CATEGORIES)[number];
   /** Why a person must handle this, or null if a draft is fine. */
@@ -30,6 +38,8 @@ export interface Triage {
   topic: TopicRow | null;
   topicConfidence: number | null;
   topicReasoning: string | null;
+  /** Null when the LLM did the triage. */
+  decisions: TriageDecisions | null;
   searches: string[];
   draftInstructions: string;
 }

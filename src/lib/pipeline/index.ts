@@ -3,6 +3,7 @@ import { db } from "@/lib/db";
 import { autopilotTopics } from "@/lib/db/schema";
 import { createShopifyClient } from "@/lib/integrations/shopify-client-factory";
 import { UnusableResponseError, type LLM } from "@/lib/llm/client";
+import type { Decider } from "@/lib/llm/decisions";
 import { searchKnowledgeBase } from "@/lib/rag/search";
 import { loadSkills } from "@/lib/skills/loader";
 import { renderVoice } from "@/lib/skills/voice";
@@ -28,18 +29,21 @@ export interface PipelineResult {
  * Turn a ticket into a draft and a decision about sending it:
  * customer data → triage → knowledge base → draft → check → route.
  *
- * Works the same with every provider. Code decides the order; the model only
- * answers questions and writes. Nothing is saved or sent here.
+ * Every provider takes the same steps. Code decides the order; the models only
+ * answer questions and write. Nothing is saved or sent here.
  */
 export async function runPipeline({
   orgId,
   llm,
+  decider,
   ticket,
   autopilotDisabled,
   allowAutoSend,
 }: {
   orgId: string;
   llm: LLM;
+  /** Makes the triage decisions, for providers that have one. */
+  decider: Decider | null;
   ticket: Ticket;
   /** The thread was escalated earlier, so topics no longer apply. */
   autopilotDisabled: boolean;
@@ -63,7 +67,7 @@ export async function runPipeline({
 
   let triage: Triage;
   try {
-    triage = await triageTicket({ llm, skills, ticket, topics, customer });
+    triage = await triageTicket({ llm, decider, skills, ticket, topics, customer });
   } catch (error) {
     if (!(error instanceof UnusableResponseError)) throw error;
     // Hand it to a person. Retrying would repeat the same paid calls every poll.
@@ -74,6 +78,7 @@ export async function runPipeline({
       topic: null,
       topicConfidence: null,
       topicReasoning: null,
+      decisions: null,
       searches: [],
       draftInstructions: "",
     });

@@ -11,7 +11,7 @@ const topic = (over: Partial<TopicRow> = {}) =>
   }) as TopicRow;
 const triage = (over: Partial<Triage> = {}): Triage => ({
   category: "order_status", escalationReason: null, topic: topic(), topicConfidence: 0.97,
-  topicReasoning: null, searches: [], draftInstructions: "", ...over,
+  topicReasoning: null, decisions: null, searches: [], draftInstructions: "", ...over,
 });
 const pass = { pass: true, note: "" };
 const check = (over: Partial<CheckResult> = {}): CheckResult => ({

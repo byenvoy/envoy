@@ -10,6 +10,7 @@ import {
 } from "@/lib/db/schema";
 import { autoSendDraft } from "@/lib/autopilot/auto-send";
 import { createLLM } from "@/lib/llm/client";
+import { createDecider } from "@/lib/llm/decisions";
 import { clearLLMError, recordLLMError } from "@/lib/llm/errors";
 import { DEFAULT_MODEL } from "@/lib/llm/models";
 import { runPipeline, type PipelineResult } from "@/lib/pipeline";
@@ -44,10 +45,15 @@ export async function generateDraftForConversation(
 
   let result: PipelineResult;
   try {
-    const llm = await createLLM(model, { orgId, conversationId, userId });
+    const context = { orgId, conversationId, userId };
+    const [llm, decider] = await Promise.all([
+      createLLM(model, context),
+      createDecider(model, context),
+    ]);
     result = await runPipeline({
       orgId,
       llm,
+      decider,
       ticket,
       autopilotDisabled: conversation.autopilotDisabled,
       allowAutoSend: !isRegeneration && !isRetry,
@@ -169,6 +175,7 @@ async function saveResult({
         allGatesPassed: route.failureGate === null,
         outcome: route.outcome,
         failureGate: route.failureGate,
+        triageDecisions: triage.decisions,
         gateModel: model,
         generationModel: draft ? model : null,
       })
