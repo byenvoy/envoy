@@ -148,11 +148,11 @@ export function TopicList({ initialTopics, readiness }: TopicListProps) {
     setEditingId(null);
   }
 
-  function progress(topicId: string): string {
+  /** Says when a topic is ready to go live, and nothing before then. */
+  function readyNote(topicId: string): string {
     const result = restarted.includes(topicId) ? undefined : readiness?.[topicId];
-    if (!result) return "No replies reviewed yet.";
-    if (result.ready) return `Ready: ${result.unchanged} of ${result.reviewed} replies sent unchanged.`;
-    return `Not ready yet: ${result.missing.join("; ")}.`;
+    if (!result?.ready) return "";
+    return `Ready: ${result.unchanged} of ${result.reviewed} replies sent unchanged.`;
   }
 
   return (
@@ -256,7 +256,7 @@ export function TopicList({ initialTopics, readiness }: TopicListProps) {
                   </p>
                   {readiness && (
                     <div className="mt-2 flex items-center justify-between gap-3">
-                      <p className="text-xs text-text-secondary">{progress(topic.id)}</p>
+                      <p className="text-xs text-text-secondary">{readyNote(topic.id)}</p>
                       <button
                         onClick={() => setActivateTopicId(topic.id)}
                         className="shrink-0 rounded-lg px-3 py-1.5 text-[13px] font-medium text-primary hover:text-primary-dark focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-1"
@@ -409,11 +409,7 @@ export function TopicList({ initialTopics, readiness }: TopicListProps) {
       <ConfirmDialog
         open={activateTopicId !== null}
         title="Go live"
-        description={
-          activateTopicId
-            ? `Customers will get replies on this topic that nobody has read. ${progress(activateTopicId)}`
-            : ""
-        }
+        description="Customers will get replies on this topic that nobody has read."
         confirmLabel="Go live"
         onConfirm={() => {
           if (activateTopicId) updateTopic(activateTopicId, { mode: "auto" });
