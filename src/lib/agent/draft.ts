@@ -2,6 +2,8 @@ import type Anthropic from "@anthropic-ai/sdk";
 import { createAgentClient } from "./anthropic-client";
 import { buildCustomerContentBlocks } from "@/lib/rag/prompt";
 import { findSkill } from "@/lib/skills/loader";
+import { countTokens } from "./usage";
+import type { AgentUsage } from "./types";
 import type { Skill } from "@/lib/skills/types";
 import type { CitationBlock, BlockCitation } from "@/lib/rag/llm";
 import type { RetrievedChunk, AgentAnalysis } from "./types";
@@ -29,12 +31,10 @@ interface DraftParams {
   skills: Skill[];
 }
 
-export interface DraftResult {
+export interface DraftResult extends AgentUsage {
   text: string;
   citationBlocks?: CitationBlock[];
   model: string;
-  inputTokens: number;
-  outputTokens: number;
 }
 
 /**
@@ -207,7 +207,6 @@ function parseDraftResponse(
     text: fullText,
     citationBlocks: hasCitations ? citationBlocks : undefined,
     model: params.model,
-    inputTokens: response.usage.input_tokens,
-    outputTokens: response.usage.output_tokens,
+    ...countTokens(response.usage),
   };
 }

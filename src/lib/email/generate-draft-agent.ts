@@ -109,8 +109,7 @@ export async function generateDraftAgent(
     orgId: conversation.orgId,
     callType: "classification",
     model: result.model,
-    inputTokens: result.analysisUsage.inputTokens,
-    outputTokens: result.analysisUsage.outputTokens,
+    ...result.analysisUsage,
   });
 
   if (result.draft) {
@@ -120,6 +119,8 @@ export async function generateDraftAgent(
       model: result.draft.model,
       inputTokens: result.draft.inputTokens,
       outputTokens: result.draft.outputTokens,
+      cacheReadTokens: result.draft.cacheReadTokens,
+      cacheWriteTokens: result.draft.cacheWriteTokens,
     });
   }
 
