@@ -8,7 +8,7 @@ import { user as userTable } from "@/lib/db/schema/auth";
 import { eq } from "drizzle-orm";
 import { verifyEmail, resetPassword } from "@/lib/email/templates";
 import { sendTransactionalEmail } from "@/lib/email/send-transactional";
-import { getPostHogClient } from "@/lib/posthog-server";
+import { getPostHogClient, isPostHogEnabled } from "@/lib/posthog-server";
 
 // Track invite signups so we can skip sending them the verification email.
 // The before hook adds emails here; sendVerificationEmail checks and removes them.
@@ -108,14 +108,16 @@ export const auth = betterAuth({
           });
 
           // Register the organization as a PostHog group
-          getPostHogClient().groupIdentify({
-            distinctId: user.id,
-            groupType: "organization",
-            groupKey: org.id,
-            properties: {
-              name: companyName || "My Organization",
-            },
-          });
+          if (isPostHogEnabled()) {
+            getPostHogClient().groupIdentify({
+              distinctId: user.id,
+              groupType: "organization",
+              groupKey: org.id,
+              properties: {
+                name: companyName || "My Organization",
+              },
+            });
+          }
         },
       },
     },

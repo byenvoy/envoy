@@ -5,7 +5,7 @@ import { orgApiKeys } from "@/lib/db/schema";
 import { eq, and } from "drizzle-orm";
 import { encrypt } from "@/lib/email/encryption";
 import { requireOwner } from "@/lib/permissions";
-import { clearLLMError } from "@/lib/rag/llm-errors";
+import { clearLLMError } from "@/lib/llm/errors";
 
 export async function POST(request: NextRequest) {
   const auth = await withAuth();

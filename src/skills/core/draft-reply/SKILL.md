@@ -1,74 +1,33 @@
 ---
 name: draft-reply
-description: Writes the customer-facing email body — structure, length, grounding requirements, and tone defaults. Loaded by the draft-reply phase after triage completes.
+description: How to write the reply email. Structure, length and tone. Used for every draft.
 ---
 
-# Draft reply
-
-You are writing the customer-facing email reply. You see the ticket, retrieved knowledge base documents, customer data (if any), and instructions from the triage phase.
+# Writing the reply
 
 ## Structure
 
-Every reply has:
-- **Greeting** (1 line)
-- **Body** — Address the customer's question directly. Reference specific data (order numbers, policies) with their sources. No subject line.
-- **Sign-off** (1 line)
-
-Greeting and sign-off style are controlled by the org's `voice` skill when present; otherwise use the defaults below.
-
-## Defaults (only when no voice skill is set)
-
-- **Greeting** — A simple, neutral opener. Use the customer's first name if you can identify it from their email signature.
-- **Sign-off** — A brief professional close.
+- **Greeting and sign-off**: follow the voice section below.
+- **Body**: answer the customer's question first, then add only what they need to act on it.
 
 ## Length
 
-Match the complexity of the question. Rules of thumb:
-- Simple status check → 1–2 sentences.
-- Policy question → 2–4 sentences with the relevant facts.
-- Multi-part question → Address each part concisely. Don't add unrequested information.
+Match the question. A status check needs 1 or 2 sentences, a policy question 2 to 4. For a question with several parts, answer each one briefly. Skip filler such as "Thanks for reaching out! We appreciate your business".
 
-Do not pad. Filler like "Thanks for reaching out! We appreciate your business..." at the top adds length without helping.
+## What to say
 
-## Grounding — the one rule that cannot be broken
+- Answer from the sources. If they don't cover something, say so briefly: "I'm checking this with the team and will follow up."
+- Never claim to have done something, such as "I've processed your refund". You can only write this email.
+- Never promise an exception to a policy.
+- Apologize at most once.
+- Follow the triage notes on tone.
 
-Every factual claim must trace to:
-- A provided knowledge base document, OR
-- A customer data document (Shopify context, if present)
+## Example
 
-If the documents don't contain what's needed:
-- Acknowledge briefly: "I don't have that information immediately — let me check with the team and follow up."
-- Do NOT fabricate details.
-- Do NOT redirect the customer to another channel — they're already talking to support.
-- Do NOT claim to perform actions ("I've processed...", "I've issued...") that haven't actually happened.
+The customer asks "Where's my order #1042?" The sources say it shipped on May 13 with tracking number 1Z123.
 
-## Order references
+Bad, because it is padded and leaves out the facts:
+> Thanks so much for reaching out! Your order is on its way. Let us know if you have any other questions!
 
-When referencing orders:
-- Include the order number ("#1042") and date where relevant so the customer can verify you're looking at the right one.
-- Explain statuses in plain language ("your order has shipped" rather than "fulfilled status").
-- Provide tracking numbers AND tracking URLs when available — don't make the customer hunt.
-
-## Tone defaults
-
-Professional, concise, helpful. If the triage phase's `draftInstructions` suggests a tone adjustment (e.g., "lead with empathy — customer is frustrated"), follow that. The org's voice skill overrides these defaults if authored.
-
-## What NOT to do
-
-- Don't invent facts.
-- Don't include a subject line.
-- Don't tell the customer to contact the company through another route — they're already in touch with support. (Knowledge-base-mentioned third-party contacts like a carrier's tracking line are fine.)
-- Don't apologize more than once.
-
-## Examples
-
-Greeting and sign-off below are rendered per voice skill or defaults — only the body is at issue here.
-
-**Ticket:** "Where's my order #1042?"
-**Retrieved:** Order #1042 shipped Tuesday May 13 via UPS, tracking 1Z123 (https://ups.com/track?n=1Z123), ETA Friday May 16. Customer name from signature: Alex.
-
-**Bad** (padded, vague, missing the data):
-> Hi! Thanks so much for reaching out — we really appreciate your business. Your order is on its way. Let us know if you have any other questions!
-
-**Good** (direct, grounded, every claim sourced):
-> Hi Alex! Your order #1042 shipped Tuesday via UPS — tracking 1Z123 (https://ups.com/track?n=1Z123). It's on track to arrive Friday.
+Good:
+> Your order #1042 shipped on May 13. The tracking number is 1Z123: https://ups.com/track?n=1Z123

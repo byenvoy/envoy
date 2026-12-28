@@ -22,8 +22,6 @@ services:
         generateValue: true
       - key: OPENAI_API_KEY
         sync: false
-      - key: ANTHROPIC_API_KEY
-        sync: false
       - key: GOOGLE_CLIENT_ID
         sync: false
       - key: GOOGLE_CLIENT_SECRET
@@ -41,10 +39,6 @@ services:
       - key: SHOPIFY_CLIENT_ID
         sync: false
       - key: SHOPIFY_CLIENT_SECRET
-        sync: false
-      - key: GOOGLE_AI_KEY
-        sync: false
-      - key: MISTRAL_API_KEY
         sync: false
       # Stripe (cloud mode only)
       - key: ENVOY_CLOUD

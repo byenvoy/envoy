@@ -1,55 +1,46 @@
 ---
 name: triage
-description: Classifies an inbound ticket, decides what context to retrieve, and plans the analysis. Apply on every ticket.
+description: How to categorize a ticket, match it to an autopilot topic, choose knowledge base searches and brief the drafter. Used on every ticket.
 ---
 
 # Triage
 
-Your goal in triage is to answer three questions about the ticket:
-1. What category does it fall into?
-2. What context do you need to handle it well?
-3. Is it a candidate for autopilot or does it need a human?
+## Category
 
-## Category taxonomy
+Pick the one that best fits the customer's main intent.
 
-Pick exactly one category. Set it as the `category` field on `submit_analysis`.
+- **order_status**: An order's status, tracking, delivery or fulfillment.
+- **return_refund**: Returning an item, getting a refund, or whether an item can be returned.
+- **product_question**: How a product works, specifications, compatibility or availability.
+- **account_issue**: Login problems, account changes, subscriptions.
+- **general_policy**: Shipping, returns, warranty or other policies, not tied to a specific order.
+- **other**: Anything else.
 
-- **order_status** — Customer is asking about an order's status, tracking, delivery, or fulfillment.
-- **return_refund** — Customer wants to return an item, get a refund, or ask about return eligibility.
-- **product_question** — Customer has a question about how a product works, specifications, compatibility, or availability.
-- **account_issue** — Login problems, account changes, subscription issues, or other account management.
-- **general_policy** — Questions about shipping, returns policy, warranty, or other general company policies not tied to a specific order.
-- **other** — Anything that doesn't fit above.
+## Autopilot topic
 
-## Decision flow
+Topics are kinds of ticket the organization is willing to answer automatically. A match means a reply may be sent without anyone reading it first, so match strictly: the customer's intent must fit the topic's description, not just share its keywords. Having no match is common and is the safe answer when you are unsure.
 
-1. **Read the ticket carefully.** Look at the customer email, conversation history, and any attached context.
-2. **Classify the category** using the taxonomy above. If ambiguous, pick the category that best represents the customer's primary intent.
-3. **Decide retrieval strategy:**
-   - For **order_status**, **return_refund**, **account_issue**: look up the customer's Shopify context if a Shopify integration is available. See the `shopify` skill.
-   - For **product_question**, **general_policy**: search the knowledge base. See the `retrieve` skill.
-   - For **other**: use judgment — often knowledge base search is enough; sometimes escalation is warranted.
-4. **Gather context** by calling `search_knowledge_base` and/or `lookup_shopify_context` as needed.
-5. **Apply autopilot-verdict** — read that skill and judge whether this ticket matches an autopilot topic with sufficient confidence.
-6. **Apply escalation** — read that skill and judge whether any escalation red flags are present.
-7. **Call `submit_analysis`** with your complete verdict and a short `draftInstructions` message guiding the draft-reply phase.
+Confidence:
 
-## Analysis quality
+- **0.95 or higher**: A textbook example of the topic.
+- **0.85 to 0.94**: A clear match with minor ambiguity.
+- **0.70 to 0.84**: Probably a match, but the ticket asks for something more or unusual.
+- **Below 0.70**: Not a match.
 
-Your `draftInstructions` is how you communicate with the draft-reply phase. Keep it to 1–3 sentences but make them count:
-- Note any policies that apply ("30-day return window; this order is within that.")
-- Note hedges or uncertainty ("Tracking number not yet available; suggest checking back in 24 hours.")
-- Note tone adjustments beyond the org default ("Customer is frustrated; lead with empathy.")
+Examples:
 
-Do NOT write the actual reply text. That's the draft-reply phase's job.
+- "Where's my order #1042?" with a topic for order status questions: match, 0.95.
+- "Cancel my subscription and refund the last 3 months" with a topic for cancellations: no match, because the refund goes beyond the topic.
+- "Can I return this? It broke after a week" with a topic for return requests: match, about 0.85, because it may be a warranty question.
 
-## Examples
+## Knowledge base searches
 
-- **Ticket:** "Where's my order #1042? Was supposed to arrive yesterday."
-  **→** category `order_status`. Look up Shopify. No escalation. Autopilot-eligible if a topic matches.
+The searches run after you answer, and the results go to the drafter. Search for any policy or product fact the reply will need. Word each one like the information you want, not like the customer's message: "return window days unworn items", not "can I return this?". Use a separate search for each subject.
 
-- **Ticket:** "Your product gave me a rash and I'm talking to my lawyer."
-  **→** category `return_refund` (the underlying intent is the product complaint). Look up Shopify + knowledge base (warranty policy). `escalationFlag: true` — legal language plus safety concern overrides any autopilot match.
+Give no searches only when customer data already answers the ticket, or the customer is just saying thanks.
 
-- **Ticket:** "I want to cancel my subscription AND get a refund for the last 3 months."
-  **→** category `account_issue` (primary intent is the cancellation). Knowledge base (cancellation + refund policies). Multi-part request with a backdated refund — soft escalation, judgment call. If matching an autopilot topic, confidence should be low (~0.7) and the verdict should favor human review.
+## Draft instructions
+
+Tell the drafter what a good reply must do: which order or question to address, what to be careful about, and any change of tone ("Frustrated about a late order; lead with empathy"). You haven't seen the search results, so don't state policies. Don't write the reply itself.
+
+If the customer asks about "my order" without a number, name the most recent order that fits the question.

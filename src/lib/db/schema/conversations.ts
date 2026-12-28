@@ -105,9 +105,6 @@ export const drafts = pgTable(
     /**
      * Ticket category emitted by the triage step. Promoted out of
      * classification_result for indexable filtering / aggregation.
-     *
-     * Agent pipeline writes the analysis.category value.
-     * Classic pipeline writes the classifier's query_type value.
      * Backfilled from classification_result for pre-existing rows.
      */
     category: text("category"),

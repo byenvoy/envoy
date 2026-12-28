@@ -11,16 +11,8 @@ import { organizations } from "./organizations";
 import { user } from "./auth";
 
 /**
- * Per-organization skill overlays for the agent pipeline.
- *
- * Core skills live in the repo at `src/skills/core/`. Rows here override
- * core skills with the same `name` for a specific org (last-write-wins
- * inside `loadSkills`). Used for org-specific voice, autopilot topic rules,
- * and any future authored overrides.
- *
- * Bodies are markdown that the agent reads via the `read_skill` tool
- * (progressive disclosure). Descriptions are surfaced upfront in the
- * agent's system prompt so the model knows what to load.
+ * Per-organization replacements for the core skills in `src/skills/core/`.
+ * A row overrides the core skill with the same `name` (see `loadSkills`).
  */
 export const orgSkills = pgTable(
   "org_skills",

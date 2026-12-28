@@ -4,7 +4,6 @@ import { db } from "@/lib/db";
 import { autopilotTopics } from "@/lib/db/schema";
 import { eq, asc } from "drizzle-orm";
 import { embedText } from "@/lib/rag/embeddings";
-import { syncAutopilotSkill } from "@/lib/skills/renderers/autopilot";
 import { captureEvent } from "@/lib/posthog-server";
 
 export async function GET() {
@@ -94,9 +93,6 @@ export async function POST(request: NextRequest) {
         createdAt: autopilotTopics.createdAt,
       })
       .then((r) => r[0]);
-
-    // Re-render the autopilot skill so the agent pipeline sees the new topic
-    await syncAutopilotSkill(orgId, auth.context.userId);
 
     captureEvent(auth.context.userId, orgId, "autopilot_topic_created", { mode: mode ?? "off" });
 

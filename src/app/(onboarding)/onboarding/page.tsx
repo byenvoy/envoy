@@ -11,7 +11,7 @@ import {
 } from "@/lib/db/schema";
 import { eq } from "drizzle-orm";
 import { OnboardingWizard } from "@/components/onboarding/onboarding-wizard";
-import { SUPPORTED_MODELS } from "@/lib/rag/llm";
+import { getModelOptions } from "@/lib/llm/options";
 import { getOrgApiKeyStatus } from "@/lib/api-keys";
 import { isCloud } from "@/lib/config";
 import type {
@@ -20,21 +20,6 @@ import type {
   Organization,
   TeamInvite,
 } from "@/lib/types/database";
-
-function getUniqueProviders() {
-  const seen = new Map<string, string>();
-  for (const config of Object.values(SUPPORTED_MODELS)) {
-    if (config.envKey && !seen.has(config.envKey)) {
-      const label = config.envKey
-        .replace(/_API_KEY$/, "")
-        .split("_")
-        .map((w) => w.charAt(0) + w.slice(1).toLowerCase())
-        .join(" ");
-      seen.set(config.envKey, label);
-    }
-  }
-  return seen;
-}
 
 export default async function OnboardingPage() {
   const session = await auth.api.getSession({ headers: await headers() });
@@ -80,29 +65,8 @@ export default async function OnboardingPage() {
       } as Pick<Organization, "preferred_model" | "onboarding_step" | "onboarding_completed_at">)
     : null;
 
-  // Build model availability
   const orgKeyStatus = await getOrgApiKeyStatus(profile.orgId);
-  const uniqueProviders = getUniqueProviders();
-
-  const keyAvailability = new Set<string>();
-  for (const [providerKey] of uniqueProviders) {
-    if (orgKeyStatus.has(providerKey)) {
-      keyAvailability.add(providerKey);
-    }
-  }
-
-  const models = Object.entries(SUPPORTED_MODELS).map(([id, config]) => ({
-    id,
-    label: config.label,
-    sublabel: config.sublabel,
-    logo: config.logo,
-    darkLogo: config.darkLogo,
-    available: config.envKey ? keyAvailability.has(config.envKey) : false,
-    providerKey: config.envKey ?? "",
-    providerLabel: config.envKey
-      ? (uniqueProviders.get(config.envKey) ?? config.envKey)
-      : "",
-  }));
+  const models = getModelOptions(orgKeyStatus);
 
   // Map connections to snake_case
   const connectionsSnake = connectionRows.map((c) => ({
