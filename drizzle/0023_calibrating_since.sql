@@ -1,0 +1,1 @@
+ALTER TABLE "autopilot_topics" ADD COLUMN "calibrating_since" timestamp with time zone DEFAULT now() NOT NULL;

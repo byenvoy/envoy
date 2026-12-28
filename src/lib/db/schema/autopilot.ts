@@ -26,6 +26,11 @@ export const autopilotTopics = pgTable(
     embedding: vector1536("embedding"),
     mode: text("mode").notNull().default("off"),
     confidenceThreshold: numeric("confidence_threshold").notNull().default("0.95"),
+    // Only results from here on count towards going live. Moves forward when
+    // the topic's wording or the organization's model changes.
+    calibratingSince: timestamp("calibrating_since", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
     dailySendLimit: integer("daily_send_limit").notNull().default(100),
     dailySendsToday: integer("daily_sends_today").notNull().default(0),
     dailySendsResetAt: timestamp("daily_sends_reset_at", { withTimezone: true })
