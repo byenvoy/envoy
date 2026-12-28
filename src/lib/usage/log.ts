@@ -12,6 +12,7 @@ export async function logUsage({
   outputTokens,
   cacheReadTokens = 0,
   cacheWriteTokens = 0,
+  price = getModelConfig(model) ?? {},
 }: {
   orgId: string;
   draftId?: string;
@@ -23,10 +24,10 @@ export async function logUsage({
   /** Anthropic prompt cache: reads cost 0.1x the input price, writes 1.25x. */
   cacheReadTokens?: number;
   cacheWriteTokens?: number;
+  /** Defaults to the price of the LLM called `model`. */
+  price?: { costPer1kInput?: number; costPer1kOutput?: number };
 }): Promise<void> {
-  const config = getModelConfig(model);
-  const costPer1kInput = config?.costPer1kInput ?? 0;
-  const costPer1kOutput = config?.costPer1kOutput ?? 0;
+  const { costPer1kInput = 0, costPer1kOutput = 0 } = price;
   const billedInputTokens =
     inputTokens - 0.9 * cacheReadTokens + 0.25 * cacheWriteTokens;
   const estimatedCost =

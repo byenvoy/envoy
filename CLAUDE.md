@@ -75,18 +75,22 @@ Envoy is a self-hosted AI customer support platform with a human-in-the-loop RAG
 One pipeline for every provider. Code decides the order of steps; the model only answers questions and writes. `generateDraftForConversation` (`src/lib/email/generate-draft.ts`) loads the ticket, runs the pipeline, saves the result and auto-sends if allowed. The steps are in `src/lib/pipeline/`:
 
 1. **Gather** (`index.ts`): skills, voice, active autopilot topics and the sender's Shopify data.
-2. **Triage** (`triage.ts`): one LLM call returns category, escalation, topic match, knowledge base searches and notes for the drafter. An escalated ticket stops here with no draft.
+2. **Triage** (`triage.ts`): picks the category, escalation and topic match, plus knowledge base searches and notes for the drafter. With a Baseten, OpenAI or Google key, a decision model answers the first three as separate questions while the LLM writes the rest. With Anthropic or Mistral, or if the decision model fails, one LLM call does it all; after a failure topics are skipped, so a person reviews. An escalated ticket stops here with no draft.
 3. **Draft** (`draft.ts`): writes the reply from numbered sources, citing them as `[1]`. `sources.ts` removes the markers and records the citations, so stored and sent text never contains them.
 4. **Check** (`check.ts`): judges the finished draft against the sources. Only runs when the ticket matches a topic, and any error counts as a failure.
 5. **Route** (`route.ts`): plain code picks auto-send, shadow or a person. Regenerated and retried drafts are never auto-sent.
 
 The `gate1`–`gate4` columns on `autopilot_evaluations` record topic match, enough information, escalation and draft check.
 
+**Decision models** (`src/lib/llm/decisions.ts`): use `createDecider()`, which returns null when the organization's provider has none. All probabilities are saved in `autopilot_evaluations.triage_decisions`.
+
 **LLM calls** (`src/lib/llm/`): use `createLLM()` and its `text()` or `json()`. It uses the organization's key, logs usage, validates JSON and tries once more after an unusable answer (`UnusableResponseError`). Prompts must describe the JSON format in words too, because some models ignore schemas. Recommended models are in `models.ts`; any other Baseten model can be chosen in settings and is tested first. Changing model moves auto topics back to shadow, because confidence scores differ between models.
 
 ### Skills
 
 Skills are prompt text in `src/skills/core/<name>/SKILL.md` (`triage`, `escalation`, `draft-reply`, `shopify`), added to prompts by code. A row in `org_skills` with the same name replaces the core version for that organization. Load them with `loadSkills()`. Tone, greeting, sign-off and custom instructions are rendered from the organization's settings on each run (`src/lib/skills/voice.ts`).
+
+**Format matters in two skills.** Decision models get one question per `- **Name**: description` item in `escalation`, and category descriptions from the same format in `triage`. Items written differently are skipped (`triage.test.ts` checks this).
 
 ### Helpers
 
