@@ -6,9 +6,9 @@ Findings and planned work from the December 2026 architecture review. Everything
 
 These stand on their own and are worth doing whether or not the rearchitecture goes ahead.
 
-- [ ] **Check drafts before auto-send in the agent pipeline.** Gates 2 (retrieval) and 4 (validation) are recorded as passed whenever a draft exists (`src/lib/email/generate-draft-agent.ts`, around line 178), so nothing checks the draft itself. Reuse `judgeRetrievalQuality` and `validateDraft` from `src/lib/autopilot/gates/`.
-  - Done when: a failed or errored check sends the draft to a human, and the real results are stored.
-  - Note: gate 2 and 4 pass rates on the autopilot metrics page are not meaningful for past agent-pipeline rows.
+- [x] **Check drafts before auto-send in the agent pipeline.** Retrieval and draft checks now run in `src/lib/autopilot/agent-gates.ts`, and the daily send limit applies again.
+  - Note: agent-pipeline evaluations from before this change recorded gates 2 and 4 as passed without checking, so older pass rates on the metrics page aren't meaningful.
+- [x] **Never auto-send regenerated or retried drafts.** Both always wait for human review, in both pipelines.
 - [ ] **Don't lose a page's chunks when embedding fails.** `syncPageChunks` (`src/lib/rag/sync.ts`) deletes the old chunks before creating new embeddings. In a recrawl or resync the page's new hash is already saved, so later recrawls see it as unchanged and skip it.
   - Done when: embeddings are created first, then chunks and page hash are swapped in one transaction.
 - [ ] **Retire pages removed from the customer's site.** A 404 on recrawl is logged as an error and the old content stays searchable. Nothing sets `is_active` to false, and `matchChunks` doesn't filter on it.

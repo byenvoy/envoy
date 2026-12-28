@@ -30,6 +30,23 @@ function cosineSimilarity(a: number[], b: number[]): number {
 }
 
 /**
+ * Model for the gate checks.
+ * Cloud: use Haiku for consistent eval quality (platform pays).
+ * Self-hosted: use the org's preferred model (they provide their own keys).
+ */
+export async function resolveGateModel(orgId: string): Promise<string> {
+  const fallback = "claude-haiku-4-5-20251001";
+  if (isCloud()) return fallback;
+
+  const org = await db
+    .select({ preferredModel: organizations.preferredModel })
+    .from(organizations)
+    .where(eq(organizations.id, orgId))
+    .then((r) => r[0]);
+  return org?.preferredModel ?? fallback;
+}
+
+/**
  * Run the four-gate autopilot pipeline on a generated draft.
  * Returns the evaluation result and whether to auto-send.
  */
@@ -56,17 +73,7 @@ export async function runAutopilotPipeline(
 
   const activeTopics = precomputedTopics;
 
-  // Cloud: use Haiku for consistent eval quality (platform pays).
-  // Self-hosted: use the org's preferred model (they provide their own keys).
-  let gateModel = "claude-haiku-4-5-20251001";
-  if (!isCloud()) {
-    const org = await db
-      .select({ preferredModel: organizations.preferredModel })
-      .from(organizations)
-      .where(eq(organizations.id, orgId))
-      .then((r) => r[0]);
-    if (org?.preferredModel) gateModel = org.preferredModel;
-  }
+  const gateModel = await resolveGateModel(orgId);
 
   // Track gate results for the evaluation row
   let gate1Result: TopicClassificationResult = precomputedGate1;
@@ -162,7 +169,7 @@ export async function runAutopilotPipeline(
   const topicMode = matchedTopic?.mode ?? "shadow";
   let outcome: AutopilotOutcome;
 
-  if (topicMode === "auto") {
+  if (topicMode === "auto" && params.allowAutoSend) {
     // Reset daily count if needed
     if (matchedTopic && new Date(matchedTopic.dailySendsResetAt) < startOfToday()) {
       await db

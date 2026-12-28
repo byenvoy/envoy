@@ -49,6 +49,8 @@ export interface AutopilotPipelineParams {
   model: string;
   gate1Result?: TopicClassificationResult;
   activeTopics?: AutopilotTopicRow[];
+  /** False when a person must review the draft, even if every gate passes. */
+  allowAutoSend: boolean;
 }
 
 export interface AutopilotPipelineResult {

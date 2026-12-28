@@ -7,28 +7,38 @@ import {
   autopilotTopics,
   organizations,
 } from "@/lib/db/schema";
-import { eq, asc } from "drizzle-orm";
+import { eq, and, asc, lt } from "drizzle-orm";
 import { runAgentPipeline, DEFAULT_AGENT_MODEL } from "@/lib/agent/pipeline";
 import { autoSendDraft } from "@/lib/autopilot/auto-send";
+import {
+  evaluateAgentGates,
+  needsDailyReset,
+  startOfDay,
+} from "@/lib/autopilot/agent-gates";
+import { judgeRetrievalQuality } from "@/lib/autopilot/gates/judge-retrieval";
+import { validateDraft } from "@/lib/autopilot/gates/validate-draft";
+import { resolveGateModel } from "@/lib/autopilot/pipeline";
 import { recordLLMError, clearLLMError } from "@/lib/rag/llm-errors";
 import { logUsage } from "@/lib/usage/log";
-import type { AutopilotTopicRow, AutopilotOutcome } from "@/lib/autopilot/types";
 
 /**
  * Skill-driven draft generation pipeline.
  *
  * Orchestrates the agent pipeline (triage agent → draft phase) and
- * persists results to drafts + autopilot_evaluations. Decides auto-send
- * via a deterministic code gate that maps the agent's structured
- * verdict to the existing autopilot evaluation columns.
+ * persists results to drafts + autopilot_evaluations. Auto-send requires the
+ * agent's verdict plus separate checks of the retrieved context and the
+ * finished draft (see autopilot/agent-gates.ts).
  *
  * Only invoked when the org's preferredModel is Anthropic (see the
  * router in generate-draft.ts).
  */
 export async function generateDraftAgent(
   conversationId: string,
-  isRegeneration = false,
-  userId?: string
+  {
+    isRegeneration,
+    allowAutoSend,
+    userId,
+  }: { isRegeneration: boolean; allowAutoSend: boolean; userId?: string }
 ): Promise<"drafted" | "escalated"> {
   const conversation = await db
     .select()
@@ -153,9 +163,42 @@ export async function generateDraftAgent(
     draftId = insertedDraft.id;
   }
 
-  // Apply the autopilot gate and persist the evaluation row
+  // Run the autopilot gates and persist the evaluation row
   if (result.analysis) {
-    const gate = evaluateGate(result.analysis, result.matchedTopic);
+    const { matchedTopic } = result;
+    const draftText = result.draft?.text ?? "";
+    const gateModel = await resolveGateModel(conversation.orgId);
+    const gateInput = {
+      customerMessage,
+      chunks: result.chunks,
+      customerContext: result.customerContext,
+      conversationHistory,
+      model: gateModel,
+      orgId: conversation.orgId,
+    };
+
+    const gate = await evaluateAgentGates({
+      analysis: result.analysis,
+      matchedTopic,
+      allowAutoSend,
+      hasDraft: draftText.trim().length > 0,
+      checkRetrieval: () => judgeRetrievalQuality(gateInput),
+      checkDraft: () => validateDraft({ ...gateInput, draftContent: draftText }),
+    });
+
+    // Start a new day's count before sending, so the limit applies to it
+    if (gate.outcome === "auto_sent" && matchedTopic && needsDailyReset(matchedTopic)) {
+      const now = new Date();
+      await db
+        .update(autopilotTopics)
+        .set({ dailySendsToday: 0, dailySendsResetAt: now })
+        .where(
+          and(
+            eq(autopilotTopics.id, matchedTopic.id),
+            lt(autopilotTopics.dailySendsResetAt, startOfDay(now))
+          )
+        );
+    }
 
     const evaluation = await db
       .insert(autopilotEvaluations)
@@ -164,27 +207,31 @@ export async function generateDraftAgent(
         conversationId,
         draftId,
         // Gate 1 — autopilot topic match from the agent verdict
-        gate1Passed: gate.topicMatched,
-        gate1TopicId: result.matchedTopic?.id ?? null,
-        gate1TopicName: result.matchedTopic?.name ?? null,
+        gate1Passed: gate.gate1Passed,
+        gate1TopicId: matchedTopic?.id ?? null,
+        gate1TopicName: matchedTopic?.name ?? null,
         gate1Confidence:
           result.analysis.autopilotConfidence != null
             ? String(result.analysis.autopilotConfidence)
             : null,
         gate1Reasoning: result.analysis.autopilotReasoning,
+        // Gate 2 — was the retrieved context enough to answer?
+        gate2Passed: gate.gate2?.passed ?? null,
+        gate2Confidence: gate.gate2 ? String(gate.gate2.confidence) : null,
+        gate2Reasoning: gate.gate2?.reasoning ?? null,
         // Gate 3 — escalation flag (escape hatch equivalent)
-        gate3Passed: !result.analysis.escalationFlag,
+        gate3Passed: gate.gate3Passed,
         gate3NeedsHumanReason: result.analysis.escalationReason,
-        // Gates 2 + 4 (retrieval-quality + post-gen validation) are
-        // implicit in the agent's reasoning. Mark as passed when we
-        // have a draft; null when escalated (no draft produced).
-        gate2Passed: result.draft ? true : null,
-        gate4Passed: result.draft ? true : null,
+        // Gate 4 — is the finished draft safe to send?
+        gate4Passed: gate.gate4?.passed ?? null,
+        gate4Confidence: gate.gate4 ? String(gate.gate4.confidence) : null,
+        gate4Checks: gate.gate4?.checks ?? null,
+        gate4Reasoning: gate.gate4?.reasoning ?? null,
         // Outcome
         allGatesPassed: gate.allPassed,
         outcome: gate.outcome,
         failureGate: gate.failureGate,
-        gateModel: result.model,
+        gateModel: gate.gate2 ? gateModel : result.model,
         generationModel: result.draft?.model ?? null,
       })
       .returning({ id: autopilotEvaluations.id })
@@ -203,7 +250,7 @@ export async function generateDraftAgent(
     // Auto-send if the gate said yes
     if (
       gate.outcome === "auto_sent" &&
-      result.matchedTopic &&
+      matchedTopic &&
       draftId &&
       result.draft
     ) {
@@ -212,76 +259,10 @@ export async function generateDraftAgent(
         draftId,
         draftContent: result.draft.text,
         orgId: conversation.orgId,
-        topicId: result.matchedTopic.id,
+        topicId: matchedTopic.id,
       });
     }
   }
 
   return result.draft ? "drafted" : "escalated";
-}
-
-/**
- * Map the agent's structured verdict to an autopilot outcome.
- * Pure function — no I/O, easy to unit-test in isolation.
- */
-function evaluateGate(
-  analysis: {
-    autopilotTopicId: string | null;
-    autopilotConfidence: number | null;
-    escalationFlag: boolean;
-  },
-  matchedTopic: AutopilotTopicRow | null
-): {
-  topicMatched: boolean;
-  allPassed: boolean;
-  outcome: AutopilotOutcome;
-  failureGate: number | null;
-} {
-  // Escalation always wins — route to human regardless of topic match
-  if (analysis.escalationFlag) {
-    return { topicMatched: false, allPassed: false, outcome: "human_queue", failureGate: 3 };
-  }
-
-  // No topic match → human queue
-  if (!matchedTopic || !analysis.autopilotTopicId) {
-    return { topicMatched: false, allPassed: false, outcome: "human_queue", failureGate: 1 };
-  }
-
-  const confidence = analysis.autopilotConfidence ?? 0;
-  const threshold = Number(matchedTopic.confidenceThreshold);
-
-  // Confidence below the topic's threshold → human queue
-  if (confidence < threshold) {
-    return { topicMatched: true, allPassed: false, outcome: "human_queue", failureGate: 1 };
-  }
-
-  // Daily send-limit check and counter reset for auto-mode topics
-  if (matchedTopic.mode === "auto") {
-    const resetAt = new Date(matchedTopic.dailySendsResetAt);
-    const startOfTodayDate = startOfToday();
-    const effectiveSendsToday =
-      resetAt < startOfTodayDate ? 0 : matchedTopic.dailySendsToday;
-
-    if (effectiveSendsToday >= matchedTopic.dailySendLimit) {
-      return { topicMatched: true, allPassed: true, outcome: "shadow_tagged", failureGate: null };
-    }
-
-    if (resetAt < startOfTodayDate) {
-      void db
-        .update(autopilotTopics)
-        .set({ dailySendsToday: 0, dailySendsResetAt: new Date() })
-        .where(eq(autopilotTopics.id, matchedTopic.id));
-    }
-
-    return { topicMatched: true, allPassed: true, outcome: "auto_sent", failureGate: null };
-  }
-
-  // Shadow mode — log but don't send
-  return { topicMatched: true, allPassed: true, outcome: "shadow_tagged", failureGate: null };
-}
-
-function startOfToday(): Date {
-  const d = new Date();
-  d.setHours(0, 0, 0, 0);
-  return d;
 }

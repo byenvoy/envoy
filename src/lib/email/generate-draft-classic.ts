@@ -30,7 +30,10 @@ import type { TopicClassificationResult, AutopilotTopicRow } from "@/lib/autopil
  */
 export async function generateDraftClassic(
   conversationId: string,
-  isRegeneration = false
+  {
+    isRegeneration,
+    allowAutoSend,
+  }: { isRegeneration: boolean; allowAutoSend: boolean }
 ): Promise<void> {
   // Fetch conversation with org name
   const conversation = await db
@@ -173,6 +176,7 @@ export async function generateDraftClassic(
       model: result.model,
       gate1Result: gate1Result ?? undefined,
       activeTopics: activeTopicsList,
+      allowAutoSend,
     });
 
     if (autopilotResult) {

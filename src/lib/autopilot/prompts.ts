@@ -83,7 +83,7 @@ ${customerMessage}`;
     user += `\n\nConversation history:\n${historyText}`;
   }
 
-  user += `\n\nRetrieved knowledge base context:\n${formattedChunks}`;
+  user += `\n\nRetrieved knowledge base context:\n${formattedChunks || "None retrieved."}`;
 
   if (customerContext) {
     user += `\n\nCustomer context (from integrated data source):\n${customerContext}`;
