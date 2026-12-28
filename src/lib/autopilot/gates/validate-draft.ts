@@ -73,7 +73,7 @@ export async function validateDraft({
     const confidence = parsed.confidence ?? 0;
     const reasoning = parsed.reasoning ?? "";
 
-    const allChecksPassed = Object.values(checks).every((c) => c.pass);
+    const allChecksPassed = Object.values(checks).every((c) => c.pass === true);
     const passed = allChecksPassed && confidence >= VALIDATION_CONFIDENCE_THRESHOLD;
 
     return { passed, confidence, checks, reasoning };

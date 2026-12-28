@@ -27,11 +27,15 @@ export async function judgeRetrievalQuality({
   model: string;
   orgId: string;
 }): Promise<RetrievalJudgmentResult> {
-  if (chunks.length === 0) {
+  // Customer data alone can be enough (e.g. "where's my order?"), so only
+  // fail outright when there is nothing at all to answer from.
+  const hasCustomerData =
+    !!customerContext?.customer || !!customerContext?.recent_orders?.length;
+  if (chunks.length === 0 && !hasCustomerData) {
     return {
       passed: false,
       confidence: 0,
-      reasoning: "No knowledge base chunks retrieved",
+      reasoning: "No knowledge base content or customer data found",
     };
   }
 
