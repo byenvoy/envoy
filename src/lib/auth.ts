@@ -3,20 +3,34 @@ import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { nextCookies } from "better-auth/next-js";
 import { createAuthMiddleware } from "better-auth/api";
 import { db } from "@/lib/db";
-import { organizations, profiles } from "@/lib/db/schema";
-import { user as userTable } from "@/lib/db/schema/auth";
-import { eq } from "drizzle-orm";
+import { organizations, profiles, teamInvites } from "@/lib/db/schema";
+import { and, eq, gt, isNull } from "drizzle-orm";
 import { verifyEmail, resetPassword } from "@/lib/email/templates";
 import { sendTransactionalEmail } from "@/lib/email/send-transactional";
 import { getPostHogClient, isPostHogEnabled } from "@/lib/posthog-server";
 
-// Track invite signups so we can skip sending them the verification email.
-// The before hook adds emails here; sendVerificationEmail checks and removes them.
-const inviteSignupEmails = new Set<string>();
-
 // Stash companyName from the signup request so the databaseHooks user.create.after
 // hook can access it (databaseHooks don't have access to the HTTP request body).
 const pendingCompanyNames = new Map<string, string>();
+
+/** Whether a signup's callback URL is a pending invite for this email address. */
+async function isOpenInvite(callbackURL: unknown, email: string) {
+  const prefix = "/api/invite/";
+  if (typeof callbackURL !== "string" || !callbackURL.startsWith(prefix)) return false;
+
+  const invite = await db
+    .select({ email: teamInvites.email })
+    .from(teamInvites)
+    .where(
+      and(
+        eq(teamInvites.token, callbackURL.slice(prefix.length)),
+        isNull(teamInvites.acceptedAt),
+        gt(teamInvites.expiresAt, new Date())
+      )
+    )
+    .then((r) => r[0]);
+  return invite?.email.trim().toLowerCase() === email.toLowerCase();
+}
 
 export const auth = betterAuth({
   database: drizzleAdapter(db, {
@@ -35,9 +49,6 @@ export const auth = betterAuth({
     autoSignInAfterVerification: true,
     sendOnSignUp: true,
     sendVerificationEmail: async ({ user, url }) => {
-      // Skip sending for invite signups — they're already verified
-      if (inviteSignupEmails.delete(user.email)) return;
-
       const { subject, html, text } = verifyEmail({ url });
       await sendTransactionalEmail({ to: user.email, subject, html, text });
     },
@@ -46,33 +57,9 @@ export const auth = betterAuth({
     before: createAuthMiddleware(async (ctx) => {
       if (ctx.path === "/sign-up/email") {
         const body = ctx.body as Record<string, unknown> | undefined;
-        const callbackURL = body?.callbackURL as string | undefined;
-        const email = body?.email as string | undefined;
-        if (callbackURL?.startsWith("/api/invite/") && email) {
-          inviteSignupEmails.add(email);
-        }
         // Stash companyName so databaseHooks can access it
         if (body?.companyName && body?.email) {
           pendingCompanyNames.set(body.email as string, body.companyName as string);
-        }
-      }
-    }),
-    after: createAuthMiddleware(async (ctx) => {
-      // Handle invite signups: mark email as verified
-      if (ctx.path === "/sign-up/email") {
-        const body = ctx.body as Record<string, unknown> | undefined;
-        const callbackURL = body?.callbackURL as string | undefined;
-
-        if (callbackURL?.startsWith("/api/invite/")) {
-          const response = ctx.context.returned as Record<string, unknown> | null;
-          const inviteUser = response?.user as Record<string, unknown> | undefined;
-          const inviteUserId = inviteUser?.id as string | undefined;
-          if (inviteUserId) {
-            await db
-              .update(userTable)
-              .set({ emailVerified: true })
-              .where(eq(userTable.id, inviteUserId));
-          }
         }
       }
     }),
@@ -80,9 +67,12 @@ export const auth = betterAuth({
   databaseHooks: {
     user: {
       create: {
-        after: async (user) => {
-          // Skip org+profile creation for invite signups (handled by invite acceptance route)
-          if (inviteSignupEmails.has(user.email)) return;
+        after: async (user, ctx) => {
+          // Skip org+profile creation for invite signups (handled by invite acceptance route).
+          // They still verify their email: owners can copy invite links, so having
+          // one doesn't prove the address is yours.
+          const body = ctx?.body as Record<string, unknown> | undefined;
+          if (await isOpenInvite(body?.callbackURL, user.email)) return;
 
           // Idempotency check
           const existing = await db
