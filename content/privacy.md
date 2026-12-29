@@ -1,12 +1,12 @@
 **PRIVACY POLICY**
 
-*I Think Not, Inc. (\"Envoy\")*
+*Quite Sure, Inc. (\"Envoy\")*
 
 **Effective Date:** April 9, 2026
 
 **1. Introduction**
 
-I Think Not, Inc. (\"Company,\" \"we,\" \"us,\" or \"our\") operates the
+Quite Sure, Inc. (\"Company,\" \"we,\" \"us,\" or \"our\") operates the
 Envoy platform (\"Service\"), an AI-powered customer support email
 platform. This Privacy Policy explains how we collect, use, disclose,
 and safeguard your information when you use our hosted Service at
@@ -165,8 +165,10 @@ changes constitutes acceptance of the updated policy.
 
 If you have questions about this Privacy Policy, please contact us at:
 
-I Think Not, Inc.
+Quite Sure, Inc.
 
 Email: privacy@byenvoy.com
 
-533 E Girard Ave STE 27063, Philadelphia, PA 19125
+Phone: (914) 650-5357
+
+533 E Girard Ave STE 27022, Philadelphia, Pennsylvania 19125
