@@ -41,21 +41,10 @@ export function InviteSignupForm({
 
     posthog.capture("user_signed_up", { source: "team_invite" });
 
-    // Email is pre-verified for invite signups, so sign in directly
-    const { error: signInError } = await authClient.signIn.email({
-      email,
-      password,
-    });
-
-    if (signInError) {
-      setError(signInError.message ?? "Sign in failed");
-      setLoading(false);
-      return;
-    }
-
-    posthog.capture("user_logged_in", { method: "team_invite" });
-
-    router.push(callbackURL);
+    // Email verification required. The link in the email accepts the invite.
+    router.push(
+      `/check-email?email=${encodeURIComponent(email)}&redirect=${encodeURIComponent(callbackURL)}`
+    );
   }
 
   return (
