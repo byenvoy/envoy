@@ -1,13 +1,13 @@
 **TERMS OF SERVICE**
 
-*Quite Sure, Inc. (\"Envoy\")*
+*I Think Not, Inc. (\"Envoy\")*
 
-**Effective Date:** December 29, 2026
+**Effective Date:** April 9, 2026
 
 **1. Acceptance of Terms**
 
 These Terms of Service (\"Terms\") govern your access to and use of the
-Envoy platform (\"Service\") operated by Quite Sure, Inc. (\"Company,\"
+Envoy platform (\"Service\") operated by I Think Not, Inc. (\"Company,\"
 \"we,\" \"us,\" or \"our\"). By accessing or using the Service, you
 agree to be bound by these Terms. If you are using the Service on behalf
 of an organization, you represent that you have authority to bind that
@@ -255,10 +255,8 @@ these Terms in connection with a merger, acquisition, or sale of assets.
 
 If you have questions about these Terms, please contact us at:
 
-Quite Sure, Inc.
+I Think Not, Inc.
 
 Email: privacy@byenvoy.com
 
-Phone: (914) 650-5357
-
-533 E Girard Ave STE 27022, Philadelphia, Pennsylvania 19125
+533 E Girard Ave STE 27063, Philadelphia, PA 19125
