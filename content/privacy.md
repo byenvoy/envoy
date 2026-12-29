@@ -2,7 +2,7 @@
 
 *Quite Sure, Inc. (\"Envoy\")*
 
-**Effective Date:** April 9, 2026
+**Effective Date:** December 29, 2026
 
 **1. Introduction**
 
