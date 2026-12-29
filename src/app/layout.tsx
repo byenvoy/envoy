@@ -1,24 +1,6 @@
 import type { Metadata, Viewport } from "next";
-import { DM_Sans, Instrument_Sans, DM_Mono } from "next/font/google";
+import { fontVariables } from "./fonts";
 import "./globals.css";
-
-const dmSans = DM_Sans({
-  variable: "--font-dm-sans",
-  subsets: ["latin"],
-  weight: ["400", "500", "600", "700"],
-});
-
-const instrumentSans = Instrument_Sans({
-  variable: "--font-instrument-sans",
-  subsets: ["latin"],
-  weight: ["400", "500", "600"],
-});
-
-const dmMono = DM_Mono({
-  variable: "--font-dm-mono",
-  subsets: ["latin"],
-  weight: ["400", "500"],
-});
 
 export const viewport: Viewport = {
   width: "device-width",
@@ -51,9 +33,7 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en">
-      <body
-        className={`${dmSans.variable} ${instrumentSans.variable} ${dmMono.variable} antialiased`}
-      >
+      <body className="antialiased" style={fontVariables}>
         {children}
       </body>
     </html>
