@@ -19,7 +19,7 @@
 - **Email Content/Drafts:** DM Mono (Google Fonts, free) — monospace for customer messages and AI drafts gives content a telegraph/dispatch quality and creates natural visual rhythm in conversational threads. Same DM family as the display font.
 - **Data/Tables:** Instrument Sans with font-variant-numeric: tabular-nums
 - **Code:** DM Mono
-- **Loading:** All fonts via Google Fonts + next/font for automatic optimization and self-hosting
+- **Loading:** Google Fonts files kept in `src/app/fonts/` and loaded with `next/font/local`, so builds don't depend on Google
 - **Scale:**
   - 36px / 700 — page titles (Dashboard Overview)
   - 24px / 700 — section headings (Knowledge Base)
